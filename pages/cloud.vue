@@ -177,9 +177,10 @@ function choosePilot(audience: 'employer' | 'institution' | 'partner') {
       </div>
       <div class="boundary-copy">
         <p>
-          Alexandria Cloud is a paid organizational service. The learning app, credential format and
-          offline verification remain in the open-source core. A learner does not need a Cloud
-          subscription to hold, inspect or prove what they earned.
+          Alexandria Cloud is a paid organizational service, and it is proprietary: it is not part
+          of the AGPL-licensed app. The learning app, credential format and offline verification
+          stay open source. A learner does not need a Cloud subscription to hold, inspect or prove
+          what they earned.
         </p>
         <p>
           Institutions can also self-host the platform. Employers and managed programs pay for the

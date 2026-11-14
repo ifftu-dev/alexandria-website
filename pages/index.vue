@@ -285,7 +285,7 @@ const waitlist = useWaitlist()
           <b>What we can claim</b><span>Security and compliance, dated</span>
         </NuxtLink>
         <a href="https://github.com/ifftu-dev/alexandria" target="_blank" rel="noopener noreferrer" class="trust-item plausible-event-name=CTA-GitHub">
-          <b>Read the source</b><span>AGPL core, enterprise in a separate repo</span>
+          <b>Read the source</b><span>The app is AGPL-licensed and public</span>
         </a>
       </div>
     </section>

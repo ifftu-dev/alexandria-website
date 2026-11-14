@@ -111,7 +111,7 @@ const year = new Date().getFullYear()
           <NuxtLink to="/technology" class="plausible-event-name=Nav-Technology">Technology</NuxtLink>
           <NuxtLink to="/verify" class="plausible-event-name=Nav-Verify">Verify</NuxtLink>
           <NuxtLink to="/blog" class="plausible-event-name=Nav-Blog">Blog</NuxtLink>
-          <NuxtLink to="/cloud" class="plausible-event-name=Nav-Cloud">Cloud</NuxtLink>
+          <NuxtLink to="/cloud" class="plausible-event-name=Nav-Cloud">Alexandria Cloud</NuxtLink>
         </nav>
 
         <div class="nav-right">
