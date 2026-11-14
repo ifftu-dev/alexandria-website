@@ -20,12 +20,21 @@
  *  - Copy uses American spelling, where the console currently says
  *    "organisation", "Programme" and "modelling".
  *
+ * Two modes, so a scrolling app never sits inside the scrolling page:
+ *  - Inline, it is a window that never scrolls: the console's desktop layout
+ *    at a fixed aspect ratio, faded at the bottom, so the wheel and touch
+ *    always move the page. The sidebar still switches screens. On a phone the
+ *    desktop layout is too small to use, so the whole window is one button.
+ *  - "Open full view" moves it into a fullscreen dialog (teleported to <body>,
+ *    page scroll locked) where the console scrolls as the real one does, and
+ *    where a phone gets the console's own mobile layout.
+ *
  * Breakpoints are container queries on the replica rather than media queries,
- * so it lays out as the console would in a window of the same width. Wider
- * than 900px, the console is laid out at least 1180px wide (its desktop
- * layout, as on a laptop) and scaled down with stepped `zoom` to fit: pure CSS,
- * so the prerendered page does not reflow on hydration. Narrower, it is the
- * console's own mobile layout at full size.
+ * so it lays out as the console would in a window of the same width. Inline at
+ * any width, and in the full view wider than 900px, the console is laid out at
+ * least 1180px wide (its desktop layout, as on a laptop) and scaled down with
+ * stepped `zoom` to fit: pure CSS, so the prerendered page does not reflow on
+ * hydration.
  */
 import {
   CloudConsoleGovernance, CloudConsoleHiring, CloudConsoleOperations, CloudConsolePeople,
@@ -65,6 +74,15 @@ const SECTIONS: Partial<Record<Screen, { label: string, tabs: string[] }>> = {
 }
 
 const screen = ref<Screen>('hiring')
+/** Fullscreen dialog open: the only mode in which the console scrolls. */
+const full = ref(false)
+/** Inline window too narrow to use the console in, so it is one big button. */
+const compact = ref(false)
+const root = ref<HTMLElement | null>(null)
+const dialog = ref<HTMLElement | null>(null)
+const closeBtn = ref<HTMLButtonElement | null>(null)
+const openBtn = ref<HTMLButtonElement | null>(null)
+let observer: ResizeObserver | undefined
 const section = computed(() => SECTIONS[screen.value])
 const navOpen = ref(false)
 const note = ref('')
@@ -90,80 +108,164 @@ function toggleTheme() {
   setTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark')
 }
 
-onBeforeUnmount(() => clearTimeout(noteTimer))
+/** Below this inline width the desktop layout is too small to tap, so the window opens the full view instead. */
+const COMPACT_BELOW = 640
+
+async function openFull() {
+  full.value = true
+  document.documentElement.style.overflow = 'hidden'
+  document.addEventListener('keydown', onKey)
+  await nextTick()
+  closeBtn.value?.focus()
+}
+
+async function closeFull() {
+  if (!full.value) return
+  full.value = false
+  document.documentElement.style.overflow = ''
+  document.removeEventListener('keydown', onKey)
+  await nextTick()
+  openBtn.value?.focus()
+}
+
+/** Escape closes; Tab stays inside the dialog while it is open. */
+function onKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeFull()
+    return
+  }
+  if (event.key !== 'Tab' || !dialog.value) return
+  const focusable = [...dialog.value.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null)
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (!first || !last) return
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  }
+  else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+onMounted(() => {
+  if (!root.value) return
+  observer = new ResizeObserver(([entry]) => {
+    if (entry) compact.value = entry.contentRect.width < COMPACT_BELOW
+  })
+  observer.observe(root.value)
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(noteTimer)
+  observer?.disconnect()
+  if (full.value) {
+    document.documentElement.style.overflow = ''
+    document.removeEventListener('keydown', onKey)
+  }
+})
 </script>
 
 <template>
-  <div class="cloud-console" aria-label="Alexandria Cloud console preview">
-    <div class="cc-frame">
-      <div class="cc-shell">
-        <aside class="cc-sidebar">
-          <div class="cc-brand">
-            <span class="cc-brand-chip">
-              <svg class="cc-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                <path d="M16 2L4 8v16l12 6 12-6V8L16 2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-                <path d="M16 8v16M8 12l8 4 8-4" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-              </svg>
-            </span>
-            <span class="cc-brand-text">
-              <span class="cc-brand-name">Alexandria <span class="cc-brand-suffix">Cloud</span></span>
-              <span class="cc-brand-sub">Acme Corp</span>
-            </span>
-            <button
-              class="cc-mobile-toggle"
-              type="button"
-              :aria-expanded="navOpen"
-              :aria-label="navOpen ? 'Close console navigation' : 'Open console navigation'"
-              @click="navOpen = !navOpen"
-            >
-              <CloudConsoleIcon :name="navOpen ? 'close' : 'menu'" />
-            </button>
+  <div ref="root" class="cc-slot">
+    <Teleport to="body" :disabled="!full">
+      <div
+        ref="dialog"
+        :class="full ? 'cc-overlay' : 'cc-inline'"
+        :role="full ? 'dialog' : undefined"
+        :aria-modal="full ? 'true' : undefined"
+        :aria-label="full ? 'Alexandria Cloud console preview, full view' : undefined"
+      >
+        <div v-if="full" class="cc-overlay-bar">
+          <span class="cc-overlay-title">Console preview · demo data</span>
+          <button ref="closeBtn" class="cc-overlay-close" type="button" @click="closeFull">
+            Close <kbd>Esc</kbd>
+          </button>
+        </div>
+        <div class="cloud-console" :class="full ? 'is-full' : 'is-inline'" aria-label="Alexandria Cloud console preview">
+          <div class="cc-frame" :inert="(!full && compact) || undefined">
+            <div class="cc-shell">
+              <aside class="cc-sidebar">
+                <div class="cc-brand">
+                  <span class="cc-brand-chip">
+                    <svg class="cc-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                      <path d="M16 2L4 8v16l12 6 12-6V8L16 2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                      <path d="M16 8v16M8 12l8 4 8-4" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <span class="cc-brand-text">
+                    <span class="cc-brand-name">Alexandria <span class="cc-brand-suffix">Cloud</span></span>
+                    <span class="cc-brand-sub">Acme Corp</span>
+                  </span>
+                  <button
+                    class="cc-mobile-toggle"
+                    type="button"
+                    :aria-expanded="navOpen"
+                    :aria-label="navOpen ? 'Close console navigation' : 'Open console navigation'"
+                    @click="navOpen = !navOpen"
+                  >
+                    <CloudConsoleIcon :name="navOpen ? 'close' : 'menu'" />
+                  </button>
+                </div>
+
+                <nav class="cc-nav" :class="{ open: navOpen }" aria-label="Console preview navigation">
+                  <button
+                    v-for="item in NAV"
+                    :key="item.screen"
+                    type="button"
+                    :class="{ active: item.screen === screen }"
+                    :aria-current="item.screen === screen ? 'page' : undefined"
+                    @click="go(item.screen)"
+                  >
+                    <CloudConsoleIcon :name="item.icon" />
+                    {{ item.label }}
+                    <span v-if="item.badge" class="cc-badge">{{ item.badge }}</span>
+                  </button>
+                </nav>
+
+                <div class="cc-sidebar-foot" :class="{ expanded: navOpen }">
+                  <button class="cc-command" type="button" aria-label="Commands" @click="say('Commands open the console’s ⌘K palette.')">
+                    <CloudConsoleIcon name="search" />
+                    <span>Commands</span><kbd>⌘ K</kbd>
+                  </button>
+                  <span class="cc-icon-btn" aria-hidden="true"><CloudConsoleIcon name="help" /></span>
+                  <span class="cc-icon-btn" aria-hidden="true"><span class="cc-keyboard">⌨</span></span>
+                  <button class="cc-icon-btn cc-theme" type="button" aria-label="Switch theme" @click="toggleTheme">
+                    <CloudConsoleIcon class="cc-moon" name="moon" />
+                    <CloudConsoleIcon class="cc-sun" name="sun" />
+                  </button>
+                  <span class="cc-spacer" />
+                  <span class="cc-icon-btn" aria-hidden="true"><CloudConsoleIcon name="exit" /></span>
+                </div>
+              </aside>
+
+              <div ref="body" class="cc-content">
+                <nav v-if="section" class="cc-section-nav" :aria-label="`${section.label} sections`">
+                  <span class="cc-section-label">{{ section.label }}</span>
+                  <span v-for="(label, i) in section.tabs" :key="label" class="cc-section-link" :class="{ active: i === 0 }">{{ label }}</span>
+                </nav>
+                <component :is="SCREENS[screen]" />
+              </div>
+            </div>
           </div>
 
-          <nav class="cc-nav" :class="{ open: navOpen }" aria-label="Console preview navigation">
-            <button
-              v-for="item in NAV"
-              :key="item.screen"
-              type="button"
-              :class="{ active: item.screen === screen }"
-              :aria-current="item.screen === screen ? 'page' : undefined"
-              @click="go(item.screen)"
-            >
-              <CloudConsoleIcon :name="item.icon" />
-              {{ item.label }}
-              <span v-if="item.badge" class="cc-badge">{{ item.badge }}</span>
-            </button>
-          </nav>
+          <Transition name="cc-note">
+            <div v-if="note" class="cc-note" role="status">{{ note }}</div>
+          </Transition>
 
-          <div class="cc-sidebar-foot" :class="{ expanded: navOpen }">
-            <button class="cc-command" type="button" aria-label="Commands" @click="say('Commands open the console’s ⌘K palette.')">
-              <CloudConsoleIcon name="search" />
-              <span>Commands</span><kbd>⌘ K</kbd>
+          <template v-if="!full">
+            <button class="cc-open-cover" type="button" tabindex="-1" aria-hidden="true" @click="openFull" />
+            <button ref="openBtn" class="cc-open" type="button" @click="openFull">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              Open full view
             </button>
-            <span class="cc-icon-btn" aria-hidden="true"><CloudConsoleIcon name="help" /></span>
-            <span class="cc-icon-btn" aria-hidden="true"><span class="cc-keyboard">⌨</span></span>
-            <button class="cc-icon-btn cc-theme" type="button" aria-label="Switch theme" @click="toggleTheme">
-              <CloudConsoleIcon class="cc-moon" name="moon" />
-              <CloudConsoleIcon class="cc-sun" name="sun" />
-            </button>
-            <span class="cc-spacer" />
-            <span class="cc-icon-btn" aria-hidden="true"><CloudConsoleIcon name="exit" /></span>
-          </div>
-        </aside>
-
-        <div ref="body" class="cc-content">
-          <nav v-if="section" class="cc-section-nav" :aria-label="`${section.label} sections`">
-            <span class="cc-section-label">{{ section.label }}</span>
-            <span v-for="(label, i) in section.tabs" :key="label" class="cc-section-link" :class="{ active: i === 0 }">{{ label }}</span>
-          </nav>
-          <component :is="SCREENS[screen]" />
+          </template>
         </div>
       </div>
-
-      <Transition name="cc-note">
-        <div v-if="note" class="cc-note" role="status">{{ note }}</div>
-      </Transition>
-    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -175,7 +277,6 @@ onBeforeUnmount(() => clearTimeout(noteTimer))
 .cloud-console {
   position: relative;
   container: ccw / inline-size;
-  height: clamp(560px, 78vh, 800px);
   overflow: hidden;
   border: 1px solid var(--cc-border);
   border-radius: 18px;
@@ -190,19 +291,84 @@ onBeforeUnmount(() => clearTimeout(noteTimer))
 }
 .cc-frame { position: relative; container: cc / inline-size; width: 100%; height: 100%; }
 /* Each step keeps the laid-out width at or above 1180px; dividing by the zoom
-   makes the rendered width exactly the window's. */
+   makes the rendered width exactly the window's. Inline, the steps go all the
+   way down to a phone, where the window is a thumbnail of the desktop layout.
+   In the full view, below 900px is the console's own mobile layout at 1:1. */
+@container ccw (min-width: 1px) { .is-inline .cc-frame { zoom: 0.24; width: calc(100cqw / 0.24); height: calc(100% / 0.24); } }
+@container ccw (min-width: 300px) { .is-inline .cc-frame { zoom: 0.25; width: calc(100cqw / 0.25); height: calc(100% / 0.25); } }
+@container ccw (min-width: 330px) { .is-inline .cc-frame { zoom: 0.28; width: calc(100cqw / 0.28); height: calc(100% / 0.28); } }
+@container ccw (min-width: 360px) { .is-inline .cc-frame { zoom: 0.3; width: calc(100cqw / 0.3); height: calc(100% / 0.3); } }
+@container ccw (min-width: 420px) { .is-inline .cc-frame { zoom: 0.35; width: calc(100cqw / 0.35); height: calc(100% / 0.35); } }
+@container ccw (min-width: 480px) { .is-inline .cc-frame { zoom: 0.4; width: calc(100cqw / 0.4); height: calc(100% / 0.4); } }
+@container ccw (min-width: 560px) { .is-inline .cc-frame { zoom: 0.47; width: calc(100cqw / 0.47); height: calc(100% / 0.47); } }
+@container ccw (min-width: 660px) { .is-inline .cc-frame { zoom: 0.55; width: calc(100cqw / 0.55); height: calc(100% / 0.55); } }
+@container ccw (min-width: 760px) { .is-inline .cc-frame { zoom: 0.64; width: calc(100cqw / 0.64); height: calc(100% / 0.64); } }
+@container ccw (min-width: 840px) { .is-inline .cc-frame { zoom: 0.7; width: calc(100cqw / 0.7); height: calc(100% / 0.7); } }
 @container ccw (min-width: 900px) { .cc-frame { zoom: 0.72; width: calc(100cqw / 0.72); height: calc(100% / 0.72); } }
 @container ccw (min-width: 1000px) { .cc-frame { zoom: 0.8; width: calc(100cqw / 0.8); height: calc(100% / 0.8); } }
 @container ccw (min-width: 1100px) { .cc-frame { zoom: 0.87; width: calc(100cqw / 0.87); height: calc(100% / 0.87); } }
 @container ccw (min-width: 1200px) { .cc-frame { zoom: 0.94; width: calc(100cqw / 0.94); height: calc(100% / 0.94); } }
 @container ccw (min-width: 1300px) { .cc-frame { zoom: 1; width: 100%; height: 100%; } }
+
+/* ── Inline: a window that never scrolls ── */
+.cloud-console.is-inline { aspect-ratio: 16 / 10; max-height: 780px; }
+/* `clip`, not `hidden`: a hidden box is still a scroll container, and the
+   content's `overscroll-behavior: contain` would then swallow the wheel. */
+.is-inline .cc-content, .is-inline .cc-nav { overflow: clip; overscroll-behavior: auto; }
+/* The fade is an overlay on the unzoomed window rather than a mask on the
+   content: Chrome paints a mask inside a zoomed box at the unzoomed size. */
+.cloud-console.is-inline::before {
+  content: ''; position: absolute; z-index: 2; inset: auto 0 0; height: 34%; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--cc-bg) 88%);
+}
+.cc-open {
+  position: absolute; z-index: 4; bottom: 18px; left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px;
+  border: 1px solid var(--cc-border); border-radius: 999px; background: var(--cc-card); color: var(--cc-fg);
+  box-shadow: 0 1px 2px rgb(15 27 61 / 0.08), 0 10px 26px -8px rgb(15 27 61 / 0.35);
+  font-size: 14px; font-weight: 600; white-space: nowrap; transition: transform 150ms ease, border-color 150ms ease;
+}
+.cc-open:hover { border-color: var(--cc-primary); color: var(--cc-primary); transform: translate(-50%, -1px); }
+.cc-open svg { width: 15px; height: 15px; }
+.cc-open:focus-visible, .cc-overlay-close:focus-visible { outline: 2px solid var(--cc-primary); outline-offset: 2px; }
+/* On a phone the whole window is the button: the desktop layout is too small to tap. */
+.cc-open-cover { display: none; position: absolute; z-index: 3; inset: 0; padding: 0; border: 0; background: none; }
+@container ccw (max-width: 639px) {
+  .cc-open-cover { display: block; }
+  .cc-open { bottom: 50%; transform: translate(-50%, 50%); }
+  .cc-open:hover { transform: translate(-50%, 50%); }
+  .cloud-console.is-inline::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--cc-bg) 35%, transparent); pointer-events: none; }
+}
+
+/* ── Full view: a dialog over the page, the only place the console scrolls ── */
+.cc-overlay {
+  position: fixed; z-index: 1000; inset: 0; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px clamp(0px, 2.5vw, 28px) clamp(0px, 2.5vw, 28px);
+  background: rgb(8 12 28 / 0.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  overscroll-behavior: contain;
+}
+.cc-overlay-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; color: #fff; font-family: var(--font-sans); }
+.cc-overlay-title { font-size: 13px; opacity: 0.8; }
+.cc-overlay-close {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 0; border-radius: 999px;
+  background: rgb(255 255 255 / 0.16); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.cc-overlay-close:hover { background: rgb(255 255 255 / 0.26); }
+.cc-overlay-close kbd { padding: 1px 5px; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 400; }
+.cloud-console.is-full { flex: 1; min-height: 0; box-shadow: 0 30px 90px -20px rgb(0 0 0 / 0.6); }
+@media (max-width: 640px) {
+  .cc-overlay { gap: 0; padding: 0; }
+  .cc-overlay-bar { padding: 8px 8px 8px 16px; background: rgb(8 12 28 / 0.9); }
+  .cc-overlay-close kbd { display: none; }
+  .cloud-console.is-full { border: 0; border-radius: 0; }
+}
 .cloud-console :where(h1, h2, h3) { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.015em; margin: 0; line-height: 1.2; color: var(--cc-fg); }
 .cloud-console :where(p) { margin: 0; }
 .cloud-console button { font: inherit; color: inherit; cursor: pointer; }
 .cc-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.875em; }
 
 /* ── Shell ── */
-.cc-shell { display: grid; grid-template-columns: 16rem minmax(0, 1fr); height: 100%; }
+.cc-shell { display: grid; grid-template-columns: 16rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
 .cc-sidebar { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0.5rem; }
 .cc-brand { display: flex; align-items: center; gap: 0.65rem; padding: 1.25rem 1.4rem 1.1rem; }
 .cc-brand-chip { display: grid; place-items: center; width: 32px; height: 32px; flex: none; color: var(--cc-primary); }
