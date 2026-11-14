@@ -9,13 +9,16 @@
  * palettes live in assets/css/main.css because they key off `.dark` on <html>,
  * so the replica follows the site's theme the way the app replica does.
  *
+ * Every sidebar destination is a screen in components/cloud-console/, rebuilt
+ * from the matching console view. Their data is invented and chosen so each
+ * screen shows every state it can be in (every run status, pending and decided
+ * reviews, and so on), which no single real organization would at once.
+ *
  * Deliberate differences from the console, all of them about data or copy:
- *  - Figures follow the development seed, except role coverage, which shows a
- *    representative spread instead of the seed's stale-taxonomy zeros.
  *  - The "candidates cannot be contacted yet" banner is left out; it only shows
  *    until an organization proves its domain.
  *  - Copy uses American spelling, where the console currently says
- *    "organisation", "Programme pulse" and "Threat modelling".
+ *    "organisation", "Programme" and "modelling".
  *
  * Breakpoints are container queries on the replica rather than media queries,
  * so it lays out as the console would in a window of the same width. Wider
@@ -24,9 +27,45 @@
  * so the prerendered page does not reflow on hydration. Narrower, it is the
  * console's own mobile layout at full size.
  */
-type Screen = 'hiring' | 'today'
+import {
+  CloudConsoleGovernance, CloudConsoleHiring, CloudConsoleOperations, CloudConsolePeople,
+  CloudConsoleReviews, CloudConsoleRuns, CloudConsoleTalent, CloudConsoleToday,
+} from '#components'
+
+type Screen = 'hiring' | 'today' | 'talent' | 'runs' | 'reviews' | 'people' | 'governance' | 'operations'
+
+const SCREENS = {
+  hiring: CloudConsoleHiring,
+  today: CloudConsoleToday,
+  talent: CloudConsoleTalent,
+  runs: CloudConsoleRuns,
+  reviews: CloudConsoleReviews,
+  people: CloudConsolePeople,
+  governance: CloudConsoleGovernance,
+  operations: CloudConsoleOperations,
+} satisfies Record<Screen, unknown>
+
+/** App.vue's NAV, in its order. */
+const NAV: { screen: Screen, icon: string, label: string, badge?: number }[] = [
+  { screen: 'hiring', icon: 'hiring', label: 'Hiring' },
+  { screen: 'today', icon: 'inbox', label: 'Today' },
+  { screen: 'talent', icon: 'search', label: 'Talent' },
+  { screen: 'runs', icon: 'runs', label: 'Assessments' },
+  { screen: 'reviews', icon: 'reviews', label: 'Integrity', badge: 4 },
+  { screen: 'people', icon: 'candidates', label: 'People' },
+  { screen: 'governance', icon: 'audit', label: 'Governance' },
+  { screen: 'operations', icon: 'overview', label: 'Operations' },
+]
+
+/** App.vue's section groups: the tab bar over a group's home screen. */
+const SECTIONS: Partial<Record<Screen, { label: string, tabs: string[] }>> = {
+  hiring: { label: 'Hiring', tabs: ['Overview', 'Role requirements', 'Compare evidence', 'Access', 'Interviews and offers'] },
+  governance: { label: 'Governance', tabs: ['Overview', 'Audit chain', 'Organization settings', 'Assistant access'] },
+  operations: { label: 'Operations', tabs: ['Overview', 'Verify credentials', 'Programs', 'Cohorts', 'Plan and usage', 'Validity pilot', 'Integrations'] },
+}
 
 const screen = ref<Screen>('hiring')
+const section = computed(() => SECTIONS[screen.value])
 const navOpen = ref(false)
 const note = ref('')
 const body = ref<HTMLElement | null>(null)
@@ -34,141 +73,9 @@ let noteTimer: ReturnType<typeof setTimeout> | undefined
 
 const { setTheme } = useTheme()
 
-const ICONS: Record<string, string> = {
-  inbox: 'M4 5h16v14H4zM4 14h4l2 3h4l2-3h4',
-  overview: 'M3 3h7v7H3zM14 3h7v4h-7zM14 11h7v10h-7zM3 14h7v7H3z',
-  hiring: 'M4 7h16v12H4zM9 7V5h6v2M4 12h16M10 12v2h4v-2',
-  runs: 'M4 6h16M4 12h16M4 18h10',
-  candidates: 'M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M18 8v6M21 11h-6',
-  reviews: 'M12 3l8 4v5c0 4.4-3.4 8.2-8 9-4.6-.8-8-4.6-8-9V7z',
-  audit: 'M6 4v16M6 6h5a3 3 0 0 1 0 6H6M6 14h7a3 3 0 0 1 0 6H6',
-  sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
-  moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
-  exit: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
-  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
-  chain: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
-  menu: 'M4 7h16M4 12h16M4 17h16',
-  close: 'M6 6l12 12M18 6 6 18',
-  help: 'M9.4 9a3 3 0 1 1 4.2 2.75c-1 .45-1.6 1-1.6 2.25M12 18h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20',
-}
-
-const NAV: { id: string, icon: string, label: string, screen?: Screen, badge?: number }[] = [
-  { id: 'hiring', icon: 'hiring', label: 'Hiring', screen: 'hiring' },
-  { id: 'today', icon: 'inbox', label: 'Today', screen: 'today' },
-  { id: 'talent', icon: 'search', label: 'Talent' },
-  { id: 'runs', icon: 'runs', label: 'Assessments' },
-  { id: 'reviews', icon: 'reviews', label: 'Integrity', badge: 4 },
-  { id: 'candidates', icon: 'candidates', label: 'People' },
-  { id: 'governance', icon: 'audit', label: 'Governance' },
-  { id: 'operations', icon: 'overview', label: 'Operations' },
-]
-
-const SECTION = ['Overview', 'Role requirements', 'Compare evidence', 'Access', 'Interviews and offers']
-
-const METRICS = [
-  { k: 'Active roles', n: '4', s: 'skill-mapped missions' },
-  { k: 'Discoverable talent', n: '7', s: 'current consented listings' },
-  { k: 'Evidence in motion', n: '14', s: '0 requested · 14 assessed' },
-  { k: 'Integrity questions', n: '4', s: 'awaiting human rationale', attention: true },
-  { k: 'Recorded hires', n: '4', s: 'reported placement outcomes' },
-]
-
-const LOOP = [
-  ['Define', 'Human-set skill bars'],
-  ['Discover', 'Consented graph search'],
-  ['Ask', 'Holder grants access'],
-  ['Assess', 'Structured demonstrations'],
-  ['Review', 'Resolve Sentinel questions'],
-  ['Interview', 'Signed invitations and offers'],
-  ['Record', 'Report the hiring outcome'],
-] as const
-
-const ACTIONS = [
-  { icon: 'reviews', title: 'Resolve integrity questions', detail: 'Review released evidence and record a rationale before using affected assessments.', count: 4, attention: true },
-  { icon: 'hiring', title: 'Revisit supply-constrained criteria', detail: 'At least one requirement clears less than 15% of the discoverable pool.', count: 3, attention: true },
-]
-
-interface Requirement { name: string, bloom: string, level: number, clusters: number, coverage: number }
-const MISSIONS: { code: string, title: string, ceiling: number, note: string, reqs: Requirement[], assessed: number, questions: number, hires: number }[] = [
-  {
-    code: 'BE-1', title: 'Backend engineer', ceiling: 1, assessed: 2, questions: 1, hires: 0,
-    note: 'The standard opening. Two of these are common; the third narrows it.',
-    reqs: [
-      { name: 'Rust', bloom: 'analyze', level: 3, clusters: 1, coverage: 0.43 },
-      { name: 'PostgreSQL', bloom: 'analyze', level: 3, clusters: 1, coverage: 0.57 },
-      { name: 'Distributed systems', bloom: 'analyze', level: 3, clusters: 1, coverage: 0.14 },
-    ],
-  },
-  {
-    code: 'DATA-1', title: 'Data analyst', ceiling: 5, assessed: 4, questions: 2, hires: 0,
-    note: 'Deliberately broad. Coverage here should be high.',
-    reqs: [
-      { name: 'Python', bloom: 'analyze', level: 3, clusters: 1, coverage: 0.71 },
-      { name: 'SQL', bloom: 'apply', level: 2, clusters: 0, coverage: 0.86 },
-    ],
-  },
-  {
-    code: 'PLAT-1', title: 'Senior platform engineer', ceiling: 1, assessed: 0, questions: 0, hires: 0,
-    note: 'Accepted from an extraction, after a person corrected it.',
-    reqs: [
-      { name: 'Distributed systems', bloom: 'evaluate', level: 4, clusters: 1, coverage: 0.14 },
-      { name: 'Rust', bloom: 'analyze', level: 3, clusters: 1, coverage: 0.43 },
-      { name: 'PostgreSQL', bloom: 'apply', level: 2, clusters: 1, coverage: 0.57 },
-    ],
-  },
-  {
-    code: 'SEC-1', title: 'Security engineer', ceiling: 0, assessed: 0, questions: 0, hires: 0,
-    note: 'Applied cryptography at this level is rare, and asking for it alongside Rust narrows the pool further than most people expect.',
-    reqs: [
-      { name: 'Rust', bloom: 'evaluate', level: 4, clusters: 2, coverage: 0.29 },
-      { name: 'Applied cryptography', bloom: 'evaluate', level: 4, clusters: 2, coverage: 0.14 },
-      { name: 'Threat modeling', bloom: 'analyze', level: 3, clusters: 1, coverage: 0.29 },
-    ],
-  },
-]
-
-function tightest(reqs: Requirement[]) {
-  return reqs.reduce((low, r) => (r.coverage < low.coverage ? r : low))
-}
-
-const WORK = [
-  { icon: 'reviews', title: 'Review flagged assessment sessions', detail: 'Each case needs a written, evidence-based decision.', count: 4, attention: true },
-  { icon: 'runs', title: 'Check outstanding assessment invitations', detail: 'See what is still awaiting a response without inferring why.', count: 4, attention: false },
-]
-
-const PULSE = [
-  { k: 'People', n: '20', s: 'in this organization' },
-  { k: 'Recorded', n: '14', s: 'assessment outcomes' },
-  { k: 'Awaiting', n: '4', s: 'open invitations' },
-  { k: 'Erasing soon', n: '0', s: 'within 30 days' },
-]
-
-/** Twelve weeks, every one shown, quiet weeks as zero — as the console charts them. */
-const WEEKS = ['08-24', '08-31', '09-07', '09-14', '09-21', '09-28', '10-05', '10-12', '10-19', '10-26', '11-02', '11-09']
-const ACTIVITY = [0, 0, 0, 1, 4, 1, 2, 0, 2, 2, 2, 0]
-const PEAK = Math.max(...ACTIVITY)
-const CHART = { w: 400, h: 126, left: 8, right: 8, top: 6, bottom: 2 }
-const barWidth = ((CHART.w - CHART.left - CHART.right) / ACTIVITY.length) * 0.62
-function barX(i: number) {
-  return CHART.left + ((i + 0.5) * (CHART.w - CHART.left - CHART.right)) / ACTIVITY.length
-}
-function barY(v: number) {
-  return CHART.h - CHART.bottom - (v / PEAK) * (CHART.h - CHART.top - CHART.bottom)
-}
-
-const RECENT = [
-  { name: 'Niaj Nasser', role: 'Frontend engineer', ago: '9 days ago', status: 'recorded', tone: 'ok' },
-  { name: 'Bob Barker', role: 'Site reliability engineer', ago: '12 days ago', status: 'recorded', tone: 'ok' },
-  { name: 'Olivia Osei', role: 'Backend engineer', ago: '14 days ago', status: 'recorded', tone: 'ok' },
-  { name: 'Frank Foster', role: 'Backend engineer', ago: '15 days ago', status: 'flagged', tone: 'flag' },
-  { name: 'Victor Vargas', role: 'QA engineer', ago: '17 days ago', status: 'awaiting', tone: 'wait' },
-  { name: 'Ivan Ivanov', role: 'Frontend engineer', ago: '18 days ago', status: 'awaiting', tone: 'wait' },
-]
-
-function go(item: typeof NAV[number]) {
+function go(next: Screen) {
   navOpen.value = false
-  if (!item.screen) { say(`${item.label} is in the console, not in this preview.`); return }
-  screen.value = item.screen
+  screen.value = next
   body.value?.scrollTo({ top: 0 })
 }
 
@@ -189,254 +96,80 @@ onBeforeUnmount(() => clearTimeout(noteTimer))
 <template>
   <div class="cloud-console" aria-label="Alexandria Cloud console preview">
     <div class="cc-frame">
-    <div class="cc-shell">
-      <aside class="cc-sidebar">
-        <div class="cc-brand">
-          <span class="cc-brand-chip">
-            <svg class="cc-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <path d="M16 2L4 8v16l12 6 12-6V8L16 2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-              <path d="M16 8v16M8 12l8 4 8-4" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-            </svg>
-          </span>
-          <span class="cc-brand-text">
-            <span class="cc-brand-name">Alexandria <span class="cc-brand-suffix">Cloud</span></span>
-            <span class="cc-brand-sub">Acme Corp</span>
-          </span>
-          <button
-            class="cc-mobile-toggle"
-            type="button"
-            :aria-expanded="navOpen"
-            :aria-label="navOpen ? 'Close console navigation' : 'Open console navigation'"
-            @click="navOpen = !navOpen"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS[navOpen ? 'close' : 'menu']" /></svg>
-          </button>
-        </div>
+      <div class="cc-shell">
+        <aside class="cc-sidebar">
+          <div class="cc-brand">
+            <span class="cc-brand-chip">
+              <svg class="cc-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M16 2L4 8v16l12 6 12-6V8L16 2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                <path d="M16 8v16M8 12l8 4 8-4" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <span class="cc-brand-text">
+              <span class="cc-brand-name">Alexandria <span class="cc-brand-suffix">Cloud</span></span>
+              <span class="cc-brand-sub">Acme Corp</span>
+            </span>
+            <button
+              class="cc-mobile-toggle"
+              type="button"
+              :aria-expanded="navOpen"
+              :aria-label="navOpen ? 'Close console navigation' : 'Open console navigation'"
+              @click="navOpen = !navOpen"
+            >
+              <CloudConsoleIcon :name="navOpen ? 'close' : 'menu'" />
+            </button>
+          </div>
 
-        <nav class="cc-nav" :class="{ open: navOpen }" aria-label="Console preview navigation">
-          <button
-            v-for="item in NAV"
-            :key="item.id"
-            type="button"
-            :class="{ active: item.screen === screen }"
-            :aria-current="item.screen === screen ? 'page' : undefined"
-            @click="go(item)"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS[item.icon]" /></svg>
-            {{ item.label }}
-            <span v-if="item.badge" class="cc-badge">{{ item.badge }}</span>
-          </button>
-        </nav>
+          <nav class="cc-nav" :class="{ open: navOpen }" aria-label="Console preview navigation">
+            <button
+              v-for="item in NAV"
+              :key="item.screen"
+              type="button"
+              :class="{ active: item.screen === screen }"
+              :aria-current="item.screen === screen ? 'page' : undefined"
+              @click="go(item.screen)"
+            >
+              <CloudConsoleIcon :name="item.icon" />
+              {{ item.label }}
+              <span v-if="item.badge" class="cc-badge">{{ item.badge }}</span>
+            </button>
+          </nav>
 
-        <div class="cc-sidebar-foot" :class="{ expanded: navOpen }">
-          <button class="cc-command" type="button" aria-label="Commands" @click="say('Commands open the console’s ⌘K palette.')">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS.search" /></svg>
-            <span>Commands</span><kbd>⌘ K</kbd>
-          </button>
-          <span class="cc-icon-btn" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path :d="ICONS.help" /></svg>
-          </span>
-          <span class="cc-icon-btn" aria-hidden="true"><span class="cc-keyboard">⌨</span></span>
-          <button class="cc-icon-btn cc-theme" type="button" aria-label="Switch theme" @click="toggleTheme">
-            <svg class="cc-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS.moon" /></svg>
-            <svg class="cc-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS.sun" /></svg>
-          </button>
-          <span class="cc-spacer" />
-          <span class="cc-icon-btn" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path :d="ICONS.exit" /></svg>
-          </span>
-        </div>
-      </aside>
+          <div class="cc-sidebar-foot" :class="{ expanded: navOpen }">
+            <button class="cc-command" type="button" aria-label="Commands" @click="say('Commands open the console’s ⌘K palette.')">
+              <CloudConsoleIcon name="search" />
+              <span>Commands</span><kbd>⌘ K</kbd>
+            </button>
+            <span class="cc-icon-btn" aria-hidden="true"><CloudConsoleIcon name="help" /></span>
+            <span class="cc-icon-btn" aria-hidden="true"><span class="cc-keyboard">⌨</span></span>
+            <button class="cc-icon-btn cc-theme" type="button" aria-label="Switch theme" @click="toggleTheme">
+              <CloudConsoleIcon class="cc-moon" name="moon" />
+              <CloudConsoleIcon class="cc-sun" name="sun" />
+            </button>
+            <span class="cc-spacer" />
+            <span class="cc-icon-btn" aria-hidden="true"><CloudConsoleIcon name="exit" /></span>
+          </div>
+        </aside>
 
-      <div ref="body" class="cc-content">
-        <nav v-if="screen === 'hiring'" class="cc-section-nav" aria-label="Hiring sections">
-          <span class="cc-section-label">Hiring</span>
-          <span v-for="(label, i) in SECTION" :key="label" class="cc-section-link" :class="{ active: i === 0 }">{{ label }}</span>
-        </nav>
-
-        <!-- ═══ Hiring overview: the console's home screen ═══ -->
-        <div v-if="screen === 'hiring'" class="cc-main">
-          <header class="cc-page-head cc-page-head-actions">
-            <div>
-              <p class="cc-eyebrow">Hiring mission control</p>
-              <h1>From role intent to evidence-backed decision</h1>
-              <p class="cc-lede">
-                Run every search, assessment, integrity check, and outcome from the skills the role
-                actually requires—without hiding judgment inside a ranking score.
-              </p>
-            </div>
-            <div class="cc-actions">
-              <span class="cc-btn ghost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS.search" /></svg> Find talent</span>
-              <span class="cc-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS.hiring" /></svg> Map a role</span>
-            </div>
-          </header>
-
-          <section aria-label="Hiring summary">
-            <div class="cc-hiring-metrics">
-              <div v-for="m in METRICS" :key="m.k" class="cc-hiring-metric" :class="{ attention: m.attention }">
-                <span>{{ m.k }}</span><strong>{{ m.n }}</strong><small>{{ m.s }}</small>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <div class="cc-section-head">
-              <div><h2>The hiring loop</h2><p class="cc-sub">One role definition follows the work; each gate says who owns the judgment.</p></div>
-              <span class="cc-pill plain">Human-led</span>
-            </div>
-            <div class="cc-hiring-flow cc-card">
-              <div v-for="([title, detail], i) in LOOP" :key="title" class="cc-flow-step">
-                <span class="cc-flow-index">{{ String(i + 1).padStart(2, '0') }}</span><strong>{{ title }}</strong><small>{{ detail }}</small>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <div class="cc-section-head"><div><h2>Next best actions</h2><p class="cc-sub">Deterministic workflow cues from current state—not model-generated instructions.</p></div></div>
-            <div class="cc-action-grid">
-              <div v-for="a in ACTIONS" :key="a.title" class="cc-card cc-hiring-action" :class="{ attention: a.attention }">
-                <span class="cc-work-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS[a.icon]" /></svg></span>
-                <span><strong>{{ a.title }}</strong><small>{{ a.detail }}</small></span>
-                <b class="cc-num">{{ a.count }}</b>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <div class="cc-section-head">
-              <div><h2>Role missions</h2><p class="cc-sub">Supply, evidence movement, and integrity state around each role.</p></div>
-              <span class="cc-text-link">Edit criteria →</span>
-            </div>
-            <div class="cc-missions">
-              <article v-for="m in MISSIONS" :key="m.code" class="cc-card cc-mission">
-                <header class="cc-mission-head">
-                  <div><span class="cc-tag">{{ m.code }}</span><h3>{{ m.title }}</h3></div>
-                  <div class="cc-mission-supply"><strong>{{ m.ceiling }}</strong><span>of 7 clear every bar at most</span></div>
-                </header>
-                <p class="cc-mission-note">{{ m.note }}</p>
-                <div class="cc-requirements">
-                  <div v-for="r in m.reqs" :key="r.name" class="cc-requirement">
-                    <span><strong>{{ r.name }}</strong><small>{{ r.bloom }}+ · score {{ r.level }}/5+ · {{ r.clusters }} issuer cluster{{ r.clusters === 1 ? '' : 's' }}</small></span>
-                    <span class="cc-coverage"><i :class="{ scarce: r.coverage < 0.15 }" :style="{ width: `${Math.round(r.coverage * 100)}%` }" /></span>
-                    <b class="cc-num">{{ Math.round(r.coverage * 100) }}%</b>
-                  </div>
-                </div>
-                <div class="cc-pipeline">
-                  <span><b>{{ m.assessed }}</b><small>assessed</small></span>
-                  <span><b :class="{ warning: m.questions > 0 }">{{ m.questions }}</b><small>questions</small></span>
-                  <span><b>{{ m.hires }}</b><small>hires</small></span>
-                </div>
-                <footer class="cc-mission-foot">
-                  <span class="cc-constraint">Tightest: <b>{{ tightest(m.reqs).name }}</b> at {{ Math.round(tightest(m.reqs).coverage * 100) }}% supply</span>
-                  <div class="cc-actions">
-                    <span class="cc-btn ghost">See every gap</span>
-                    <span class="cc-btn">Source</span>
-                  </div>
-                </footer>
-              </article>
-            </div>
-          </section>
-
-          <section class="cc-contract cc-card">
-            <div>
-              <p class="cc-eyebrow">Decision contract</p>
-              <h2>Automate the legwork. Keep judgment attributable.</h2>
-              <p class="cc-muted">Alexandria may structure, verify, count, and surface. A named person sets the criteria and owns every consequential decision.</p>
-            </div>
-            <div class="cc-contract-col"><span>System can</span><ul><li>Draft a closed-taxonomy role graph</li><li>Verify signatures and issuer chains</li><li>Calculate explicit evidence gaps</li><li>Surface a Sentinel review question</li></ul></div>
-            <div class="cc-contract-col"><span>People must</span><ul><li>Approve role criteria before search</li><li>Interpret reputation as multiple signals</li><li>Resolve integrity cases with reasons</li><li>Make the consequential hiring decision</li></ul></div>
-          </section>
-        </div>
-
-        <!-- ═══ Today: the work inbox ═══ -->
-        <div v-else class="cc-main">
-          <header class="cc-page-head cc-page-head-actions">
-            <div>
-              <p class="cc-eyebrow">Work inbox</p>
-              <h1>What needs attention</h1>
-              <p class="cc-lede">Decisions and exceptions first; activity and system context second.</p>
-            </div>
-            <span class="cc-btn ghost cc-operations-link">Open operations →</span>
-          </header>
-
-          <section>
-            <div class="cc-section-head">
-              <div><h2>Priority work</h2><p class="cc-sub">Items that need a person, ordered by consequence.</p></div>
-              <span class="cc-pill flag">2 open</span>
-            </div>
-            <div class="cc-card cc-work-list">
-              <div v-for="w in WORK" :key="w.title" class="cc-work-row" :class="{ attention: w.attention }">
-                <span class="cc-work-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS[w.icon]" /></svg></span>
-                <span class="cc-work-copy"><strong>{{ w.title }}</strong><small>{{ w.detail }}</small></span>
-                <span class="cc-work-count cc-num">{{ w.count }}</span>
-                <span class="cc-work-open">Open <span aria-hidden="true">→</span></span>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <div class="cc-section-head"><div><h2>Program pulse</h2><p class="cc-sub">Current assessment and record state.</p></div></div>
-            <div class="cc-metrics">
-              <div v-for="p in PULSE" :key="p.k" class="cc-metric">
-                <div class="k">{{ p.k }}</div><div class="n">{{ p.n }}</div><span class="cc-metric-context">{{ p.s }}</span>
-              </div>
-            </div>
-          </section>
-
-          <section class="cc-inbox-secondary">
-            <div class="cc-panel">
-              <div class="cc-panel-top"><span class="cc-dot" /><b>Recorded assessments</b><span class="cc-panel-tag">LAST 12 WEEKS</span></div>
-              <div class="cc-panel-body">
-                <div class="cc-chart">
-                  <svg :viewBox="`0 0 ${CHART.w} ${CHART.h}`" preserveAspectRatio="none" role="img" :aria-label="`Chart, peak ${PEAK} recorded`">
-                    <line :x1="CHART.left" :x2="CHART.w - CHART.right" :y1="CHART.h - CHART.bottom" :y2="CHART.h - CHART.bottom" class="cc-chart-axis" />
-                    <rect
-                      v-for="(v, i) in ACTIVITY"
-                      :key="i"
-                      :x="barX(i) - barWidth / 2"
-                      :y="Math.min(barY(v), CHART.h - CHART.bottom - 1)"
-                      :width="barWidth"
-                      :height="Math.max(1, CHART.h - CHART.bottom - barY(v))"
-                      rx="1.5"
-                      class="cc-chart-bar"
-                      :class="{ peak: v === PEAK }"
-                    />
-                  </svg>
-                  <div class="cc-chart-ticks">
-                    <span v-for="(w, i) in WEEKS" :key="w" :style="{ left: `${(barX(i) / CHART.w) * 100}%` }" :class="{ shown: i % 2 === 0 || i === WEEKS.length - 1 }">{{ w }}</span>
-                  </div>
-                  <p class="cc-peak-note">Peak {{ PEAK }} recorded</p>
-                </div>
-                <p class="cc-chart-note">Weeks without activity remain visible as zero, so quiet periods stay honest.</p>
-              </div>
-            </div>
-
-            <div class="cc-card cc-recent">
-              <div class="cc-recent-head"><div><h2>Recently changed</h2><p class="cc-sub">Latest runs to move state.</p></div><span class="cc-text-link">All runs →</span></div>
-              <div v-for="r in RECENT" :key="r.name" class="cc-recent-row">
-                <span><strong>{{ r.name }}</strong><small>{{ r.role }} · {{ r.ago }}</small></span>
-                <span class="cc-pill" :class="r.tone">{{ r.status }}</span>
-              </div>
-            </div>
-          </section>
-
-          <section class="cc-record-status cc-card">
-            <span class="cc-work-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="ICONS.chain" /></svg></span>
-            <div><strong>Audit chain intact</strong><p>17 events recomputed and matched.</p></div>
-            <span class="cc-text-link">Inspect →</span>
-          </section>
+        <div ref="body" class="cc-content">
+          <nav v-if="section" class="cc-section-nav" :aria-label="`${section.label} sections`">
+            <span class="cc-section-label">{{ section.label }}</span>
+            <span v-for="(label, i) in section.tabs" :key="label" class="cc-section-link" :class="{ active: i === 0 }">{{ label }}</span>
+          </nav>
+          <component :is="SCREENS[screen]" />
         </div>
       </div>
-    </div>
 
-    <Transition name="cc-note">
-      <div v-if="note" class="cc-note" role="status">{{ note }}</div>
-    </Transition>
+      <Transition name="cc-note">
+        <div v-if="note" class="cc-note" role="status">{{ note }}</div>
+      </Transition>
     </div>
   </div>
 </template>
 
-<style scoped>
+<style>
+/* Unscoped on purpose: the screens are child components and share these. Every
+   class is `cc-` prefixed, so nothing here can reach the rest of the site. */
 /* Palette tokens live in assets/css/main.css; they key off `.dark` on <html>.
    Sizes are the console's own (styles.css), in the same units. */
 .cloud-console {
@@ -519,10 +252,8 @@ button.cc-icon-btn:hover { color: var(--cc-fg); }
 .cc-keyboard { font-size: 1.2rem; line-height: 1; }
 .cc-spacer { flex: 1; }
 .cc-sun { display: none; }
-/* Fully global on purpose: Vue compiles `:global(.dark) .x` down to `.dark`
-   alone, which would hide the whole page in dark mode. */
-:global(.dark .cloud-console .cc-sun) { display: block; }
-:global(.dark .cloud-console .cc-moon) { display: none; }
+.dark .cloud-console .cc-sun { display: block; }
+.dark .cloud-console .cc-moon { display: none; }
 
 .cc-content { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .cc-section-nav {

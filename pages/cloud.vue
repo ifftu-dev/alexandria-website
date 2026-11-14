@@ -127,8 +127,8 @@ function choosePilot(audience: 'employer' | 'institution' | 'partner') {
       <CloudConsolePreview />
       <p class="cloud-caption">
         <StatusChip state="sample" label="Console preview · demo data" />
-        The console’s Hiring and Today screens, rebuilt from its own code and shown with its demo
-        organization. Switch between them from the sidebar.
+        Every screen in the console’s sidebar, rebuilt from its own code. The organization and
+        people are invented, chosen so each screen shows every state it can be in.
       </p>
     </div>
 
