@@ -83,6 +83,7 @@ test.describe('Plausible goals', () => {
     { goal: 'Nav-Recognition', from: '/', click: '.nav-links a[href="/why-recognition"]' },
     { goal: 'Nav-Technology', from: '/', click: '.nav-links a[href="/technology"]' },
     { goal: 'Nav-Blog', from: '/', click: '.nav-links a[href="/blog"]' },
+    { goal: 'Nav-Cloud', from: '/', click: '.nav-links a[href="/cloud"]' },
     { goal: 'Nav-Recruiter', from: '/', click: 'a[href="/cloud#hiring"]' },
     { goal: 'Nav-Institutions', from: '/', click: 'a[href="/cloud#learning-programs"]' },
     // Clicked from a different page on purpose. A footer link to the page you are
@@ -238,6 +239,7 @@ test.describe('Plausible goals', () => {
       '/blog': 'Nav-Blog',
       '/why-recognition': 'Nav-Recognition',
       '/learners': 'Nav-Learners',
+      '/cloud': 'Nav-Cloud',
       '/cloud#hiring': 'Nav-Recruiter',
       '/cloud#learning-programs': 'Nav-Institutions',
       '/cloud#pilot': 'Nav-Pilots',
