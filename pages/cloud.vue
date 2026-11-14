@@ -126,8 +126,9 @@ function choosePilot(audience: 'employer' | 'institution' | 'partner') {
     <div class="pad cloud-shelf">
       <CloudConsolePreview />
       <p class="cloud-caption">
-        <StatusChip state="sample" label="Console preview · representative data" />
-        The real information architecture and interaction model, shown with invented people and evidence.
+        <StatusChip state="sample" label="Console preview · demo data" />
+        The console’s Hiring and Today screens, rebuilt from its own code and shown with its demo
+        organization. Switch between them from the sidebar.
       </p>
     </div>
 

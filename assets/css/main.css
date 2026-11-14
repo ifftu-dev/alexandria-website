@@ -1740,6 +1740,62 @@ svg { flex-shrink: 0; }
   --app-gov-text: 251 191 36;
 }
 
+/* ─── Cloud console replica palette ────────────────────
+   Copied from the Alexandria Cloud console's web/src/styles.css (`:root` and
+   `:root[data-theme='dark']`), so the window on /cloud is the console's own
+   palette in both themes. Here for the same reason as the app palette above. */
+.cloud-console {
+  --cc-bg: rgb(255 255 255);
+  --cc-fg: rgb(15 27 61);
+  --cc-muted: rgb(245 247 253);
+  --cc-muted-fg: rgb(74 84 115);
+  --cc-card: rgb(255 255 255);
+  --cc-border: rgb(226 230 242);
+  --cc-primary: rgb(79 70 229);
+  --cc-primary-fg: rgb(255 255 255);
+  --cc-primary-hover: rgb(61 52 209);
+  --cc-ok: rgb(4 120 87);
+  --cc-warn: rgb(146 64 14);
+  --cc-well: rgb(250 251 254);
+  --cc-hairline: rgb(236 239 248);
+  --cc-shadow-sm: 0 1px 2px rgb(15 27 61 / 0.04);
+  --cc-shadow: 0 1px 2px rgb(15 27 61 / 0.05), 0 10px 30px rgb(79 70 229 / 0.06);
+  --cc-page: radial-gradient(70% 60% at 8% 0%, rgb(79 70 229 / 0.09), transparent 62%),
+    radial-gradient(60% 55% at 96% 4%, rgb(244 114 182 / 0.07), transparent 60%),
+    radial-gradient(65% 60% at 24% 96%, rgb(34 211 238 / 0.07), transparent 62%),
+    radial-gradient(50% 45% at 88% 92%, rgb(79 70 229 / 0.05), transparent 60%),
+    #fdfdff;
+  --cc-accent-wash: rgb(79 70 229 / 0.08);
+  --cc-r-sm: 6px;
+  --cc-r: 9px;
+  --cc-r-lg: 14px;
+  color-scheme: light;
+}
+
+.dark .cloud-console {
+  --cc-bg: rgb(12 17 40);
+  --cc-fg: rgb(238 241 255);
+  --cc-muted: rgb(17 23 51);
+  --cc-muted-fg: rgb(167 174 203);
+  --cc-card: rgb(19 26 51);
+  --cc-border: rgb(33 41 73);
+  --cc-primary: rgb(139 133 255);
+  --cc-primary-fg: rgb(11 15 30);
+  --cc-primary-hover: rgb(165 160 255);
+  --cc-ok: rgb(52 211 153);
+  --cc-warn: rgb(251 191 36);
+  --cc-well: rgb(15 21 44);
+  --cc-hairline: rgb(27 34 62);
+  --cc-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --cc-shadow: 0 1px 3px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.28);
+  --cc-page: radial-gradient(70% 60% at 8% 0%, rgb(79 70 229 / 0.30), transparent 62%),
+    radial-gradient(60% 55% at 96% 4%, rgb(244 114 182 / 0.14), transparent 60%),
+    radial-gradient(65% 60% at 24% 96%, rgb(34 211 238 / 0.12), transparent 62%),
+    #0a1030;
+  --cc-accent-wash: rgb(139 133 255 / 0.14);
+  color-scheme: dark;
+}
+
 /* ─── Small screens ────────────────────────────────────
    One place for the phone-sized spacing, so section rhythm stays even
    instead of drifting per component. */
