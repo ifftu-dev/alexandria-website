@@ -30,7 +30,7 @@ export default defineNuxtConfig({
     output: { publicDir: 'dist' },
 
     prerender: {
-      // Emit `recruiter.html`, not `recruiter/index.html`. With the default,
+      // Emit `cloud.html`, not `cloud/index.html`. With the default,
       // Netlify serves the page at `/recruiter/` and 301s `/recruiter` to it —
       // while every canonical, sitemap entry and internal link says
       // `/recruiter`. Canonicals pointing at a redirect is the kind of thing
