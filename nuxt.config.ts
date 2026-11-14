@@ -116,7 +116,7 @@ export default defineNuxtConfig({
         { rel: 'preconnect', href: 'https://plausible.io' },
         // Declared before the raster icons on purpose: a browser that supports
         // SVG favicons takes the first one it understands, and only this file
-        // follows the reader's colour scheme.
+        // follows the reader's color scheme.
         { rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' },
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
         { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },

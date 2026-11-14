@@ -82,6 +82,14 @@ const HOUSE_STYLE = [
   [/\b[Rr]igour\b/, 'American spelling: rigor'],
   [/\bper cent\b/i, 'American usage: percent, or a figure with %'],
   [/\benrol\b/i, 'American spelling: enroll'],
+  [/\bprogrammes?\b/i, 'American spelling: program'],
+  [/\b(?:colour|behaviour|favour|honour|labour|neighbour)s?\b/i, 'American spelling: -or, not -our'],
+  [/\b(?:centre|metre|theatre)s?\b/i, 'American spelling: -er, not -re'],
+  [/\banalys(?:e|ed|es|ing)\b|\bcatalogue\b|\bjudgement\b/i, 'American spelling: analyze, catalog, judgment'],
+  // Skips the enquiry payload's `organisation` field, which Plunk segments read:
+  // `v-model="organisation"`, `organisation: …`, `const organisation =`, `organisation ||`, `organisation.value`.
+  [/(?<![\w."])[Oo]rganis(?:e|ed|es|ing|ation|ations|ational)\b(?!\s*[:=|).])/, 'American spelling: organization'],
+  [/\b(?:recogni|realis|prioriti|minimi|optimi|customi|authori|standardi|centrali|locali|summari)s(?:e|ed|es|ing|ation)\b/i, 'American spelling: -ize, not -ise'],
   [/\bre-(?:discover|test)/i, 'no hyphen: rediscover, retest'],
   // Skips identifiers that keep the old spelling on purpose: `EnquiryForm`, the
   // `#enquiry` anchor, `id="enquiry"` and the `enquiry.ts` path.

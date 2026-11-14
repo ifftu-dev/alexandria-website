@@ -15,7 +15,7 @@
  * `planned` intended, not started, no date implied
  * `sample`  a demonstration over made-up data
  *
- * `built` exists because the other four could not describe the organisation
+ * `built` exists because the other four could not describe the organization
  * side honestly. Single sign-on, ATS delivery, bulk verification and the
  * employer search are finished and under test in the control-plane repository,
  * and no customer can buy or use any of them. Calling that `planned` says
