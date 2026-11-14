@@ -18,6 +18,10 @@ export default defineNuxtConfig({
     '@nuxtjs/sitemap',
   ],
 
+  features: {
+    inlineStyles: true,
+  },
+
   // Emit the prerendered static site to `dist/` so it matches
   // netlify.toml's `publish = "dist"`. (Nuxt 4's default is
   // `.output/public`.) Keeps public/.well-known + app-open.html in the

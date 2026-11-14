@@ -83,13 +83,13 @@ test.describe('Plausible goals', () => {
     { goal: 'Nav-Recognition', from: '/', click: '.nav-links a[href="/why-recognition"]' },
     { goal: 'Nav-Technology', from: '/', click: '.nav-links a[href="/technology"]' },
     { goal: 'Nav-Blog', from: '/', click: '.nav-links a[href="/blog"]' },
-    { goal: 'Nav-Recruiter', from: '/', click: '.nav-links a[href="/employers"]' },
-    { goal: 'Nav-Institutions', from: '/', click: '.nav-links a[href="/institutions"]' },
+    { goal: 'Nav-Recruiter', from: '/', click: 'a[href="/cloud#hiring"]' },
+    { goal: 'Nav-Institutions', from: '/', click: 'a[href="/cloud#learning-programs"]' },
     // Clicked from a different page on purpose. A footer link to the page you are
     // already on is a router no-op, and the click races the event in a way that
     // made these two intermittently fail for no product reason.
     { goal: 'Nav-Learners', from: '/', click: '.foot-col a[href="/learners"]' },
-    { goal: 'Nav-Pilots', from: '/', click: '.foot-col a[href="/pilots"]' },
+    { goal: 'Nav-Pilots', from: '/', click: '.foot-col a[href="/cloud#pilot"]' },
   ]
 
   for (const { goal, from, click } of navGoals) {
@@ -151,7 +151,7 @@ test.describe('Plausible goals', () => {
       status: 200, contentType: 'application/json', body: '{"ok":true}',
     }))
 
-    await gotoReady(page, '/pilots')
+    await gotoReady(page, '/cloud')
     const form = page.locator('form.plausible-event-name\\=Enquiry')
     await form.locator('input[type="email"]').fill('e2e@example.com')
     await form.locator('input[autocomplete="organization"]').fill('E2E Org')
@@ -177,7 +177,7 @@ test.describe('Plausible goals', () => {
      * merely redundant — it fires nothing, reports no error, and leaves a funnel
      * that looks like nobody ever converted.
      */
-    const pages = ['/', '/learners', '/employers', '/institutions', '/pilots', '/partners',
+    const pages = ['/', '/learners', '/cloud',
       '/technology', '/why-recognition', '/verify', '/blog']
 
     const buried: string[] = []
@@ -238,11 +238,11 @@ test.describe('Plausible goals', () => {
       '/blog': 'Nav-Blog',
       '/why-recognition': 'Nav-Recognition',
       '/learners': 'Nav-Learners',
-      '/employers': 'Nav-Recruiter',
-      '/institutions': 'Nav-Institutions',
-      '/pilots': 'Nav-Pilots',
+      '/cloud#hiring': 'Nav-Recruiter',
+      '/cloud#learning-programs': 'Nav-Institutions',
+      '/cloud#pilot': 'Nav-Pilots',
     }
-    const pages = ['/', '/learners', '/employers', '/institutions', '/technology',
+    const pages = ['/', '/learners', '/cloud', '/technology',
       '/why-recognition', '/verify', '/trust', '/privacy', '/blog']
 
     const untagged: string[] = []

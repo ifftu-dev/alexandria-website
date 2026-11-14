@@ -13,10 +13,6 @@ function closeMobileMenu() { mobileMenuOpen.value = false }
 const waitlist = useWaitlist()
 const palette = ref<{ openPalette: () => void } | null>(null)
 
-// The palette is the most enjoyable thing here and the least discoverable —
-// nobody presses `/` on a marketing page. The button pulses until it is used.
-const searchPing = useSearchPing()
-
 /**
  * The drawer, as data.
  *
@@ -33,11 +29,11 @@ const searchPing = useSearchPing()
  */
 const DRAWER_GROUPS = [
   {
-    title: 'Who it’s for',
+    title: 'Product',
     items: [
-      { to: '/learners', label: 'For learners', cls: 'plausible-event-name=Nav-Learners', icon: 'M4.26 10.147a60.44 60.44 0 00-.491 6.347A48.62 48.62 0 0112 20.904a48.62 48.62 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.636 50.636 0 00-2.658-.813A59.906 59.906 0 0112 3.493a59.903 59.903 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342' },
-      { to: '/employers', label: 'For employers', cls: 'plausible-event-name=Nav-Recruiter link-recruiter', icon: 'M20.25 14.15v4.073a2.25 2.25 0 01-1.632 2.163l-1.32.377a12.06 12.06 0 01-6.596 0l-1.32-.377a2.25 2.25 0 01-1.632-2.163V14.15M16.5 6.478V6a2.25 2.25 0 00-2.25-2.25h-4.5A2.25 2.25 0 007.5 6v.478M3 8.25h18a.75.75 0 01.75.75v3.44a2.25 2.25 0 01-1.632 2.163l-4.5 1.286a12.06 12.06 0 01-6.636 0l-4.5-1.286A2.25 2.25 0 012.25 12.44V9A.75.75 0 013 8.25z' },
-      { to: '/institutions', label: 'For institutions', cls: 'plausible-event-name=Nav-Institutions link-institution', icon: 'M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21' },
+      { to: '/', label: 'Learn with Alexandria', cls: 'plausible-event-name=Nav-Learners', icon: 'M4.26 10.147a60.44 60.44 0 00-.491 6.347A48.62 48.62 0 0112 20.904a48.62 48.62 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.636 50.636 0 00-2.658-.813A59.906 59.906 0 0112 3.493a59.903 59.903 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342' },
+      { to: '/cloud', label: 'Alexandria Cloud', cls: 'plausible-event-name=Nav-Cloud', icon: 'M3.75 6.75A2.25 2.25 0 016 4.5h12a2.25 2.25 0 012.25 2.25v7.5A2.25 2.25 0 0118 16.5H6a2.25 2.25 0 01-2.25-2.25v-7.5zM8.25 19.5h7.5M12 16.5v3' },
+      { to: '/verify', label: 'Verify a credential', cls: 'plausible-event-name=Nav-Verify', icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z' },
     ],
   },
   {
@@ -45,14 +41,14 @@ const DRAWER_GROUPS = [
     items: [
       { to: '/why-recognition', label: 'Why recognition', cls: 'plausible-event-name=Nav-Recognition', icon: 'M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265 4.185.75M18.75 4.97A48.416 48.416 0 0012 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52l2.62 10.726c.122.499-.106 1.028-.589 1.202a5.988 5.988 0 01-2.031.352 5.988 5.988 0 01-2.031-.352c-.483-.174-.711-.703-.59-1.202L18.75 4.971zm-16.5.52c.99-.203 1.99-.377 3-.52m0 0l2.62 10.726c.122.499-.106 1.028-.589 1.202a5.989 5.989 0 01-2.031.352 5.989 5.989 0 01-2.031-.352c-.483-.174-.711-.703-.59-1.202L5.25 4.971z' },
       { to: '/technology', label: 'Technology', cls: 'plausible-event-name=Nav-Technology', icon: 'M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25zm.75-12h9v9h-9v-9z' },
+      { to: '/trust', label: 'Trust & current claims', cls: '', icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z' },
       { to: '/blog', label: 'Blog', cls: 'plausible-event-name=Nav-Blog', icon: 'M12 7.5h1.5m-1.5 3h1.5m-7.5 3h7.5m-7.5 3h7.5m3-9h3.375c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 01-2.25 2.25M16.5 7.5V18a2.25 2.25 0 002.25 2.25M16.5 7.5V4.875c0-.621-.504-1.125-1.125-1.125H4.125C3.504 3.75 3 4.254 3 4.875V18a2.25 2.25 0 002.25 2.25h13.5M6 7.5h3v3H6v-3z' },
     ],
   },
   {
     title: 'Take part',
     items: [
-      { to: '/verify', label: 'Verify a credential', cls: 'plausible-event-name=Nav-Verify', icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z' },
-      { to: '/pilots', label: 'Run a pilot', cls: 'plausible-event-name=Nav-Pilots', icon: 'M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5' },
+      { to: '/cloud#pilot', label: 'Run a pilot', cls: 'plausible-event-name=Nav-Pilots', icon: 'M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5' },
       { action: 'waitlist', label: 'Join the waiting list', cls: 'plausible-event-name=EarlyAccess', icon: 'M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75' },
       { href: 'https://github.com/ifftu-dev/alexandria', label: 'Source code', cls: 'plausible-event-name=CTA-GitHub', icon: 'M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5' },
     ],
@@ -61,6 +57,7 @@ const DRAWER_GROUPS = [
 
 const ANNOUNCEMENT_POST = '/blog/introducing-alexandria'
 const ANNOUNCEMENT_DISMISS_KEY = 'alexandria-announcement-dismissed'
+const ANNOUNCEMENT_DISMISS_MS = 30 * 24 * 60 * 60 * 1000
 const armed = ref(false)
 const route = useRoute()
 // Inviting someone to read the post they are currently reading is noise, and it
@@ -68,21 +65,15 @@ const route = useRoute()
 const showToast = computed(() => armed.value && route.path.replace(/\/$/, '') !== ANNOUNCEMENT_POST)
 
 onMounted(() => {
-  // The dismissal flag is deliberately NOT consulted. The announcement is the
-  // project's one standing invitation to read what it is actually for, and a
-  // visitor who closed it three weeks ago on a different page is not someone we
-  // want to keep it from. Closing it still hides it for the rest of the visit —
-  // it just does not follow anyone across sessions.
-  //
-  // The write below is kept so the preference is there to honor the day we
-  // decide to, and so the key does not have to be reintroduced from scratch.
-  setTimeout(() => { armed.value = true }, 1400)
-  searchPing.arm()
+  const dismissedAt = Number(localStorage.getItem(ANNOUNCEMENT_DISMISS_KEY))
+  const recentlyDismissed = Number.isFinite(dismissedAt)
+    && Date.now() - dismissedAt < ANNOUNCEMENT_DISMISS_MS
+  if (!recentlyDismissed) setTimeout(() => { armed.value = true }, 1400)
 })
 
 function dismissToast() {
   armed.value = false
-  localStorage.setItem(ANNOUNCEMENT_DISMISS_KEY, '1')
+  localStorage.setItem(ANNOUNCEMENT_DISMISS_KEY, String(Date.now()))
 }
 
 const year = new Date().getFullYear()
@@ -118,17 +109,15 @@ const year = new Date().getFullYear()
         <nav class="nav-links" aria-label="Main">
           <NuxtLink to="/why-recognition" class="plausible-event-name=Nav-Recognition">Why recognition</NuxtLink>
           <NuxtLink to="/technology" class="plausible-event-name=Nav-Technology">Technology</NuxtLink>
-          <NuxtLink to="/learners" class="plausible-event-name=Nav-Learners">Learners</NuxtLink>
-          <NuxtLink to="/employers" class="plausible-event-name=Nav-Recruiter link-recruiter">Employers</NuxtLink>
-          <NuxtLink to="/institutions" class="plausible-event-name=Nav-Institutions link-institution">Institutions</NuxtLink>
+          <NuxtLink to="/verify" class="plausible-event-name=Nav-Verify">Verify</NuxtLink>
           <NuxtLink to="/blog" class="plausible-event-name=Nav-Blog">Blog</NuxtLink>
+          <NuxtLink to="/cloud" class="plausible-event-name=Nav-Cloud">Cloud</NuxtLink>
         </nav>
 
         <div class="nav-right">
           <button
             type="button"
             class="nav-search"
-            :class="{ pinging: searchPing.pinging.value }"
             aria-label="Search this site"
             @click="palette?.openPalette()"
           >
@@ -289,6 +278,8 @@ const year = new Date().getFullYear()
             <h2>Platform</h2>
             <ul>
               <li><button type="button" class="plausible-event-name=EarlyAccess foot-cta" @click="waitlist.open()">Waiting list</button></li>
+              <li><NuxtLink to="/cloud" class="plausible-event-name=Nav-Cloud">Alexandria Cloud</NuxtLink></li>
+              <li><NuxtLink to="/cloud#pilot" class="plausible-event-name=Nav-Pilots">Run a pilot</NuxtLink></li>
               <li><a href="https://github.com/ifftu-dev/alexandria" target="_blank" rel="noopener noreferrer" class="plausible-event-name=CTA-GitHub">Source code</a></li>
             </ul>
           </div>
@@ -297,10 +288,6 @@ const year = new Date().getFullYear()
             <h2>Explore</h2>
             <ul>
               <li><NuxtLink to="/learners" class="plausible-event-name=Nav-Learners">Learners</NuxtLink></li>
-              <li><NuxtLink to="/employers" class="plausible-event-name=Nav-Recruiter">Employers</NuxtLink></li>
-              <li><NuxtLink to="/institutions" class="plausible-event-name=Nav-Institutions">Institutions</NuxtLink></li>
-              <li><NuxtLink to="/pilots" class="plausible-event-name=Nav-Pilots">Run a pilot</NuxtLink></li>
-              <li><NuxtLink to="/partners">Partners</NuxtLink></li>
               <li><NuxtLink to="/verify" class="plausible-event-name=Nav-Verify">Verify a credential</NuxtLink></li>
               <li><NuxtLink to="/why-recognition" class="plausible-event-name=Nav-Recognition">Why recognition</NuxtLink></li>
               <li><NuxtLink to="/blog" class="plausible-event-name=Nav-Blog">Blog</NuxtLink></li>
@@ -427,38 +414,6 @@ const year = new Date().getFullYear()
   }
   .nav-search span, .nav-search kbd { display: none; }
 }
-
-/* A ring that expands out of the button and fades, twice a cycle, until someone
-   opens the palette. Drawn on a pseudo-element so nothing in the button's own
-   box moves — a nav control that jitters is an irritation, not an invitation.
-   It is armed a few seconds after mount so it never competes with the hero. */
-.nav-search { position: relative; }
-.nav-search.pinging { color: rgb(var(--color-foreground)); }
-.nav-search.pinging::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: 1.5px solid rgb(var(--color-primary));
-  animation: navPing 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
-  pointer-events: none;
-}
-.nav-search.pinging kbd {
-  border-color: rgb(var(--color-primary) / 0.55);
-  color: rgb(var(--color-primary));
-}
-@keyframes navPing {
-  0% { transform: scale(0.94); opacity: 0; }
-  10% { opacity: 0.9; }
-  62% { transform: scale(1.24); opacity: 0; }
-  100% { transform: scale(1.24); opacity: 0; }
-}
-
-/* Still worth marking as the thing to try, just without the pulse. */
-@media (prefers-reduced-motion: reduce) {
-  .nav-search.pinging::after { animation: none; opacity: 0.6; transform: none; }
-}
-
 
 /* The drawer and footer triggers were links and are buttons now, so they need
    the surrounding link styling restated rather than inherited. */

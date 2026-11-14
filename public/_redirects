@@ -35,11 +35,19 @@ https://www.alexandria.ifftu.dev/*  https://alexandria.ifftu.dev/:splat  301!
 # scraped that URL should land on the current card rather than a 404.
 /og-image.png  /og/home.jpg  301
 
-# /recruiter became /employers: the buyer is often a hiring manager or workforce
-# programme, not a recruiter. Permanent, so existing links and any search equity
-# follow rather than break.
-/recruiter     /employers   301
-/recruiter/*   /employers   301
+# The organization pages were folded into /cloud, one section each. /recruiter
+# was the employers page before that. Permanent, so existing links and any
+# search equity follow rather than break.
+/recruiter       /cloud#hiring             301
+/recruiter/*     /cloud#hiring             301
+/employers       /cloud#hiring             301
+/employers/*     /cloud#hiring             301
+/institutions    /cloud#learning-programs  301
+/institutions/*  /cloud#learning-programs  301
+/pilots          /cloud#pilot              301
+/pilots/*        /cloud#pilot              301
+/partners        /cloud#public-programs    301
+/partners/*      /cloud#public-programs    301
 
 # /developers became /technology. The old page was a short stack summary aimed at
 # contributors; the new one explains how every part works and absorbs it, so the
