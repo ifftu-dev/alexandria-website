@@ -69,7 +69,7 @@ const COMMANDS: Command[] = [
   { name: 'See how it actually works', hint: '/technology', run: () => go('/technology') },
   { name: 'Hire on verified skill', hint: '/employers', run: () => go('/employers') },
   { name: 'Run it at my institution', hint: '/institutions', run: () => go('/institutions') },
-  { name: 'Verify a credential', hint: '/verify', run: () => go('/verify') },
+  { name: 'Verify a credential', hint: VERIFY_PATH, run: () => go(VERIFY_PATH) },
   // Learners and pilots have Nav- goals and were missing while every other
   // audience page was here, which was an oversight rather than a decision.
   { name: 'Learn for free', hint: '/learners', run: () => go('/learners') },

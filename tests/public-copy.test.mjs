@@ -48,7 +48,9 @@ test('search palette reaches every top-level page', () => {
     .filter(name => !['index', '[slug]'].includes(name))
   assert.ok(pages.includes('privacy'), 'expected to discover the privacy page')
   for (const page of pages) {
-    assert.match(palette, new RegExp(`go\\('/${page}'\\)`), `no palette command opens /${page}`)
+    // /verify goes through VERIFY_PATH, the name its full-load rule uses.
+    const target = page === 'verify' ? 'VERIFY_PATH' : `'/${page}'`
+    assert.match(palette, new RegExp(`go\\(${target}\\)`), `no palette command opens /${page}`)
   }
 })
 

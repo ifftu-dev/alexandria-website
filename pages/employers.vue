@@ -78,7 +78,7 @@ const packages = [
         </p>
         <div class="hero-cta">
           <a href="#talk" class="btn btn-lg">Become a design partner</a>
-          <NuxtLink to="/verify" external class="plausible-event-name=Nav-Verify btn-ghost">How verification works</NuxtLink>
+          <NuxtLink :to="VERIFY_PATH" external class="plausible-event-name=Nav-Verify btn-ghost">How verification works</NuxtLink>
         </div>
         <p class="e-prenote">
           Pre-launch. We are looking for a small number of employers to build this with, not to sell

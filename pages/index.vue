@@ -259,7 +259,7 @@ const featuresOpen = ref(false)
           <button type="button" class="btn btn-lg plausible-event-name=EarlyAccess" @click="waitlist.open()">
             Join the waiting list
           </button>
-          <NuxtLink to="/verify" external class="plausible-event-name=Nav-Verify btn-ghost">Verify a credential</NuxtLink>
+          <NuxtLink :to="VERIFY_PATH" external class="plausible-event-name=Nav-Verify btn-ghost">Verify a credential</NuxtLink>
         </div>
       </div>
     </section>
@@ -274,7 +274,7 @@ const featuresOpen = ref(false)
         The app’s actual layout, rebuilt for this page — press <b>/</b> for search, or open
         <b>Skills &amp; Credentials</b>. The people and credentials in it are made up, and the
         verify button here is a depiction.
-        <NuxtLink to="/verify" external class="plausible-event-name=Nav-Verify">Check a real one instead ›</NuxtLink>
+        <NuxtLink :to="VERIFY_PATH" external class="plausible-event-name=Nav-Verify">Check a real one instead ›</NuxtLink>
       </p>
     </div>
 
@@ -744,7 +744,7 @@ const featuresOpen = ref(false)
       <p class="eyebrow">Check for yourself</p>
       <h2 class="h-sec">Nothing here asks to be taken on faith.</h2>
       <div class="trust-strip">
-        <NuxtLink to="/verify" external class="trust-item plausible-event-name=Nav-Verify">
+        <NuxtLink :to="VERIFY_PATH" external class="trust-item plausible-event-name=Nav-Verify">
           <b>Verify a credential</b><span>Checked in your browser, no account</span>
         </NuxtLink>
         <NuxtLink to="/technology" class="plausible-event-name=Nav-Technology trust-item">

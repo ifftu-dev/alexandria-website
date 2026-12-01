@@ -119,9 +119,14 @@ test('every link to /verify is a full page load', () => {
   for (const path of sources) {
     for (const [i, line] of read(path).split('\n').entries()) {
       const at = `${path}:${i + 1}`
-      if (/<NuxtLink\b[^>]*\bto="\/verify[/"#?]/.test(line) && !/\bexternal\b/.test(line)) problems.push(`${at} NuxtLink without external`)
-      if (/\bto: '\/verify'/.test(line) && !/external: true/.test(line)) problems.push(`${at} nav item without external: true`)
-      if (/(?:router\.push|navigateTo)\(\s*['"`]\/verify/.test(line)) problems.push(`${at} client-side navigation`)
+      // The path is VERIFY_PATH (utils/verifyPath.ts) wherever a link or command
+      // reaches it, so the full-load rule has one name to search for.
+      if (/<NuxtLink\b[^>]*\bto="\/verify[/"#?]/.test(line)) problems.push(`${at} NuxtLink to a literal /verify`)
+      if (/<NuxtLink\b[^>]*:to="VERIFY_PATH"/.test(line) && !/\bexternal\b/.test(line)) problems.push(`${at} NuxtLink without external`)
+      if (/\bto: '\/verify'/.test(line)) problems.push(`${at} nav item to a literal /verify`)
+      if (/\bto: VERIFY_PATH\b/.test(line) && !/external: true/.test(line)) problems.push(`${at} nav item without external: true`)
+      if (/\bgo\(\s*['"`]\/verify/.test(line)) problems.push(`${at} palette command to a literal /verify`)
+      if (/(?:router\.push|navigateTo)\(\s*(?:['"`]\/verify|VERIFY_PATH)/.test(line)) problems.push(`${at} client-side navigation`)
     }
   }
   assert.deepEqual(problems, [])
