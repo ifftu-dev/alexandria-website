@@ -289,7 +289,7 @@ const method = [
       </dl>
       <p class="w-close">
         Open source, open data, open method. Anyone can check our claims — including you, and
-        including <NuxtLink to="/verify" class="plausible-event-name=Nav-Verify">the credential itself</NuxtLink>.
+        including <NuxtLink to="/verify" external class="plausible-event-name=Nav-Verify">the credential itself</NuxtLink>.
       </p>
     </section>
 
@@ -322,7 +322,7 @@ const method = [
             <button type="button" class="btn plausible-event-name=EarlyAccess" @click="waitlist.open()">
               Join the waiting list
             </button>
-            <NuxtLink to="/verify" class="plausible-event-name=Nav-Verify btn-ghost btn-solid">Verify a credential</NuxtLink>
+            <NuxtLink to="/verify" external class="plausible-event-name=Nav-Verify btn-ghost btn-solid">Verify a credential</NuxtLink>
           </div>
         </div>
       </div>

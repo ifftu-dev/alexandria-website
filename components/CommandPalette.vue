@@ -120,7 +120,9 @@ watch(results, () => { cursor.value = 0 })
 
 function go(path: string) {
   close()
-  router.push(path)
+  // The verifier needs a full page load to get its own policy: utils/verifyPath.ts.
+  if (isVerifyPath(path)) window.location.assign(path)
+  else router.push(path)
 }
 
 function openPalette() {
