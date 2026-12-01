@@ -35,6 +35,8 @@ For development and tests, use a locally built archive. It is still checked, aga
 ALEXANDRIA_VERIFY_WASM_ARCHIVE=/path/to/alexandria-verify-wasm-<version>.tar.gz npm run fetch:verifier
 ```
 
+That check shows only that the file is intact, not where it came from, so the override is refused when Netlify's `CONTEXT` is `production`: a production deploy always ships the pinned release. Deploy previews and branch deploys still accept it.
+
 `nuxt dev` serves whatever is in `public/verifier/` and sends no policy. After a generate, `npm run test:build` checks `dist/` and `npm run test:e2e:local` loads `/verify` under its served headers. `dist/_headers` is only written with the Netlify preset, so generate with `NETLIFY=true` locally.
 
 `.github/workflows/verifier-release.yml` runs weekly and fails when the app repository has published a newer release carrying the asset than the pinned one. The run's summary names the release.

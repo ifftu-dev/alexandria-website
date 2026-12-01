@@ -9,7 +9,8 @@
  *
  * `ALEXANDRIA_VERIFY_WASM_ARCHIVE=/path/to/archive.tar.gz` uses a local archive
  * instead, for development and tests before a release carries one. It is still
- * checked, against the `<archive>.sha256` file beside it.
+ * checked, against the `<archive>.sha256` file beside it, which shows only that
+ * the file is intact. So it is refused when Netlify's `CONTEXT` is `production`.
  *
  * Runs before `nuxt generate` (package.json). Any failure exits non-zero, so a
  * placeholder pin, a missing asset or a checksum mismatch stops the build.
@@ -117,6 +118,11 @@ async function download(url, to) {
 
 export async function main(env = process.env) {
   const local = env[ENV_ARCHIVE]
+  if (local && env.CONTEXT === 'production') {
+    // An archive checked only against the .sha256 beside it proves nothing
+    // about where it came from. Production ships the pinned release.
+    throw new Error(`${ENV_ARCHIVE} is refused in a production deploy (Netlify CONTEXT=production). Unset it; production builds use the release pinned in verifier.pin.json.`)
+  }
   if (local) {
     const expected = readChecksumFile(`${local}.sha256`)
     installArchive({ archive: local, expected })

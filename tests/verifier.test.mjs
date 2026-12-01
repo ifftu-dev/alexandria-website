@@ -57,6 +57,32 @@ test('an archive missing a file or carrying a link is refused', () => {
   assert.throws(() => installArchive({ archive: linked.file, expected: linked.digest, outDir: linked.outDir }), /non-file|symlink/)
 })
 
+test('an archive entry that climbs out of its root is refused', () => {
+  const dir = join(work, `climb-${++n}`)
+  mkdirSync(join(dir, 'inner'), { recursive: true })
+  for (const name of REQUIRED) writeFileSync(join(dir, 'inner', name), 'x')
+  writeFileSync(join(dir, 'escape.txt'), 'outside')
+  const file = join(work, `climb-${n}.tar.gz`)
+  // -P keeps the `..` that tar would otherwise strip when creating.
+  execFileSync('tar', ['-czPf', file, '-C', join(dir, 'inner'), ...REQUIRED, '../escape.txt'])
+  assert.match(execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }), /\.\.\/escape\.txt/)
+  const digest = createHash('sha256').update(readFileSync(file)).digest('hex')
+  const outDir = join(work, `climb-out-${n}`)
+  assert.throws(() => installArchive({ archive: file, expected: digest, outDir }), /outside its root/)
+  assert.equal(existsSync(outDir), false)
+})
+
+test('the local override is refused in a production deploy', async () => {
+  // A wrong digest, so the test can never install over public/verifier: the
+  // refusal must come before any checksum is read.
+  const local = archive(complete())
+  writeFileSync(`${local.file}.sha256`, `${'d'.repeat(64)}  a.tar.gz\n`)
+  await assert.rejects(
+    main({ ALEXANDRIA_VERIFY_WASM_ARCHIVE: local.file, CONTEXT: 'production' }),
+    /ALEXANDRIA_VERIFY_WASM_ARCHIVE.*production/s,
+  )
+})
+
 test('the local override is checked against its own .sha256', async () => {
   const local = archive(complete())
   const env = { ALEXANDRIA_VERIFY_WASM_ARCHIVE: local.file }
