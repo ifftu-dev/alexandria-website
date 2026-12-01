@@ -1,7 +1,7 @@
 # Design system
 
 Status: live
-Updated: 2026-10-27
+Updated: 2026-12-01
 
 Type, layout values, pages and components of the marketing site. The code is the reference; this explains the choices behind it.
 
@@ -59,7 +59,7 @@ credentials), which answers a question the reader has not been asked yet.
 | **/learners** | Free, portable, offline; what it costs and what it does not |
 | **/employers** | Evidence, the problem they already have, the four-step mechanism, packaging, then "nobody has hired through this yet" |
 | **/institutions** | Self-host tier, what you get, who it fits, how you run it, then "no institution has deployed this yet" |
-| **/verify** | A **working** verifier. Paste or drop a credential and it checks the Ed25519 signature in your browser — no upload, no account |
+| **/verify** | A **working** verifier: the app's reference verifier compiled to WebAssembly. Open a share link, drop a share file or paste a credential, and it shows Valid, Not valid or Can't confirm yet in the wording of protocol specification §14.12c — no upload, no account. Its sample (`public/sample-share.json`) is the app's bundle vector `01-signed-lists-clear`, signed with a published test key |
 | **/pilots** | Pilot shapes for an institution or an employer, with the enquiry form |
 | **/partners** | Deployment partnerships — governments, NGOs, funders |
 | **/trust** | Security and compliance posture, dated |
@@ -81,6 +81,7 @@ deployed this yet" are meant to be there.
 | `AppReplica.vue` | Interactive recreation of the Alexandria desktop shell, built from the app's own tokens and component CSS. Navigates, searches (`/` or `⌘K`), verifies a credential, casts a vote. Collapses to the app's four-tab mobile layout via a container query on the window itself. The learner it is signed in as cycles through twenty-two names — rural Indian, Bengali and Odia ones among them, since that is who the app is for — so no one place reads as the default; reduced motion keeps the rotation and cuts the slide |
 | `SkillGraph.vue` | The app's sidebar skill graph — force-directed canvas, same status colors and Bloom-scaled radii as `SidebarSkillGraph.vue` |
 | `MeshGradient.vue` | Animated gradient behind every hero and CTA band. Time-based, so drift is identical at 60 Hz and 120 Hz; pauses off-screen; static under `prefers-reduced-motion` |
+| `VerdictBlock.vue`, `VerdictDetails.vue` | One credential's verdict on `/verify` and its collapsed details. The words come from `utils/verdict.ts`; the verdict's color follows the decision alone, and a self-reported line takes the caution color (`--color-warn`) without changing it |
 | `StatusChip.vue` | One label for how real a thing is — `alpha` / `building` / `planned` / `sample`. Used wherever a capability, price or demo is described, because mixing shipped features with roadmap items makes the credible parts inherit the doubt of the speculative ones |
 | `EnquiryForm.vue` | Pilot and partnership enquiries. Posts to `/api/pilot` or `/api/partner` — deliberately *not* the learner waitlist, so a hiring lead never lands in a campaign written for someone waiting on a build |
 | `EarlyAccessForm.vue` | Waiting-list form — address, role, platforms. Role and platform controls stay collapsed until the email field is touched, so the fast path is unchanged |
