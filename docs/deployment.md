@@ -1,15 +1,43 @@
 # Deployment
 
 Status: live
-Updated: 2026-10-27
+Updated: 2026-12-01
 
 ## Netlify build
 
-Netlify builds with `npm install && npm run generate` and publishes `dist/`. `netlify.toml` also carries:
+Netlify builds with `npm install && npm run generate` and publishes `dist/`. `generate` first fetches the verifier (below), then runs `nuxt generate` and `scripts/order-headers.mjs`. `netlify.toml` also carries:
 
-- Immutable caching for `/_nuxt/*`
-- Security headers on every path: `Content-Security-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`. The comments above them explain why `script-src` still allows `'unsafe-inline'`
+- Security headers on every path: `Strict-Transport-Security`, `Permissions-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`
 - A JSON content type for `/.well-known/apple-app-site-association`, required for iOS Universal Links
+
+Asset caching comes from the rules Nitro writes to `dist/_headers`; the comments in `netlify.toml` say why it is not set there.
+
+## Content security policy
+
+The policy is not in `netlify.toml`. It is in `routeRules` in `nuxt.config.ts`, for production builds only, and Nitro writes it to `dist/_headers`:
+
+- `/*`: the site policy. Allows the Plausible origin. The comments in `nuxt.config.ts` explain why `script-src` still allows `'unsafe-inline'`.
+- `/verify` and `/verify.html`: the verifier's own policy. No analytics origin, `'wasm-unsafe-eval'` so the WebAssembly verifier can compile, and `https://cloudflare-dns.com` in `connect-src` for the organisation lookup.
+
+Every policy lives in that one file because a browser enforces every policy header on a response, so a page given the site policy and its own would be held to both and refused the verifier. Netlify serves the last matching `_headers` rule for a header; `scripts/order-headers.mjs` sorts the rules broad to narrow so the `/verify` rules come last.
+
+A policy belongs to the document, so a client-side navigation into `/verify` keeps the previous page's policy and the verifier is refused. Every link to `/verify` is a full page load: `external` on `NuxtLink`, `location.assign` in the command palette, and `middleware/verify-full-load.global.ts` for anything else.
+
+## Verifier build
+
+`/verify` loads the browser build of the reference verifier from `/verifier/`. `scripts/fetch-verifier.mjs` (`npm run fetch:verifier`, and the first step of `generate`) downloads `alexandria-verify-wasm-<version>.tar.gz` from the `ifftu-dev/alexandria` release tagged `v<version>`, checks it against the sha256 in `verifier.pin.json`, and unpacks the module, its glue and `trust.json` into `public/verifier/` (gitignored). A mismatch, a missing asset or a missing file stops the build.
+
+**Until an app release carries the asset, `verifier.pin.json` holds the placeholder `UNRELEASED` and every production build fails on it.** To pin a release, copy its version and the digest from its `.sha256` asset into the file.
+
+For development and tests, use a locally built archive. It is still checked, against the `.sha256` file beside it:
+
+```sh
+ALEXANDRIA_VERIFY_WASM_ARCHIVE=/path/to/alexandria-verify-wasm-<version>.tar.gz npm run fetch:verifier
+```
+
+`nuxt dev` serves whatever is in `public/verifier/` and sends no policy. After a generate, `npm run test:build` checks `dist/` and `npm run test:e2e:local` loads `/verify` under its served headers. `dist/_headers` is only written with the Netlify preset, so generate with `NETLIFY=true` locally.
+
+`.github/workflows/verifier-release.yml` runs weekly and fails when the app repository has published a newer release carrying the asset than the pinned one. The run's summary names the release.
 
 The deep-link rewrites (`/guardian/*`, `/course/*`, `/classroom/*`, `/open` to
 `app-open.html`, status 200 so the original URL stays) are **not** in `netlify.toml`. On

@@ -1,9 +1,11 @@
 # Analytics
 
 Status: live
-Updated: 2026-10-27
+Updated: 2026-12-01
 
-[Plausible](https://plausible.io) — cookieless, no personal identifiers. Loaded from `nuxt.config.ts` (`app.head.script[]`) with `data-domain="alexandria.ifftu.dev"`. Pageviews, referrers, outbound clicks and file downloads are automatic; custom goals use the `plausible-event-name=<Goal>` class convention:
+[Plausible](https://plausible.io) — cookieless, no personal identifiers. Loaded from `app.vue` (a `useHead` keyed on the route) with `data-domain="alexandria.ifftu.dev"`. Pageviews, referrers, outbound clicks and file downloads are automatic; custom goals use the `plausible-event-name=<Goal>` class convention.
+
+**`/verify` loads no analytics.** A share link carries a credential after `#`, and Plausible sends the full address with every page view. `app.vue` leaves the script off that page, its policy does not allow the Plausible origin (see [deployment.md](deployment.md)), and every link to it is a full page load, so a script already running on another page never records it. `Nav-Verify` still fires: it is sent from the page the link is on.
 
 | Goal | Fired by |
 | :--- | :--- |
