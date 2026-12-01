@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
-/** Import the verifier glue and instantiate the module, as useVerifierModule does. */
+/** Import the verifier glue and instantiate the module, as loadVerifierModule does. */
 async function instantiate(page: Page): Promise<string> {
   return page.evaluate(async () => {
     try {

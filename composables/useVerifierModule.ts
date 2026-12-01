@@ -56,7 +56,3 @@ export function loadVerifierModule(base: string = VERIFIER_BASE): Promise<Verifi
   }
   return pending
 }
-
-export function useVerifierModule() {
-  return { load: loadVerifierModule }
-}

@@ -130,7 +130,7 @@ test('every link to /verify is a full page load', () => {
   assert.match(read('layouts/landing.vue'), /:external="'external' in item && item\.external"/)
 })
 
-test('the verifier module loads through useVerifierModule', { skip: !existsSync(join(ROOT, 'public/verifier/trust.json')) && 'run npm run fetch:verifier first' }, async (t) => {
+test('the verifier module loads through loadVerifierModule', { skip: !existsSync(join(ROOT, 'public/verifier/trust.json')) && 'run npm run fetch:verifier first' }, async (t) => {
   // Transpile the composable on its own; it has no Nuxt imports by design.
   const dir = mkdtempSync(join(work, 'composable-'))
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}')
@@ -146,10 +146,10 @@ test('the verifier module loads through useVerifierModule', { skip: !existsSync(
     const type = url.pathname.endsWith('.wasm') ? 'application/wasm' : 'application/json'
     return new Response(readFileSync(url), { headers: { 'content-type': type } })
   })
-  const { useVerifierModule } = await import(pathToFileURL(out).href)
+  const { loadVerifierModule } = await import(pathToFileURL(out).href)
   const base = pathToFileURL(join(ROOT, 'public/verifier/')).href
-  const verifier = await useVerifierModule().load(base)
-  assert.equal(verifier, await useVerifierModule().load(base), 'loaded once and shared')
+  const verifier = await loadVerifierModule(base)
+  assert.equal(verifier, await loadVerifierModule(base), 'loaded once and shared')
   assert.equal(typeof verifier.trust, 'string')
   const inspected = JSON.parse(verifier.inspect(JSON.stringify([])))
   assert.ok('kind' in inspected && 'dnsNames' in inspected)
