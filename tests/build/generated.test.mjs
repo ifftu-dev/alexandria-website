@@ -61,3 +61,21 @@ test('the verifier archive is in the output', () => {
     assert.ok(existsSync(join(DIST, 'verifier', file)), file)
   }
 })
+
+test('the share link is read and cleared before any other script on /verify runs', () => {
+  const page = html('verify.html')
+  // Every script that executes, in document order; the import map only declares.
+  const scripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
+    .filter(([, attrs]) => !/type="importmap"/.test(attrs))
+  assert.match(scripts[0]?.[1] ?? '', /data-hid="share-fragment"/)
+  assert.match(scripts[0]?.[2] ?? '', /history\.replaceState\(history\.state,'',location\.pathname\+location\.search\)/)
+  assert.ok(page.indexOf('data-hid="share-fragment"') < page.indexOf('type="module"'))
+})
+
+test('the sample share file is in the output', () => {
+  const sample = JSON.parse(readFileSync(join(DIST, 'sample-share.json'), 'utf8'))
+  assert.equal(sample.format_version, 'alexandria-credential-bundle/2.0')
+  assert.equal(sample.credentials.length, 1)
+  assert.ok(sample.status_list_credentials.length >= 1)
+  assert.equal(existsSync(join(DIST, 'sample-credential.json')), false)
+})

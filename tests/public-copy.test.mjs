@@ -15,22 +15,28 @@ test('website and email distinguish the application and verifier licenses', () =
   assert.doesNotMatch(read('layouts/landing.vue'), /License \(open-core\)/)
 })
 
-test('verifier discloses status requests before the Verify action', () => {
+test('verifier says what leaves the browser, before the Verify action', () => {
   const source = read('pages/verify.vue')
-  assert.doesNotMatch(source, /nothing sent anywhere|does not fetch the issuer's revocation list|Both need data a static page cannot have/)
-  assert.match(source, /host may receive your IP address and the requested URL/)
-  assert.match(source, /Browser or site security policies may block the request/)
-  assert.ok(source.indexOf('class="v-note v-privacy"') < source.indexOf('@click="run"'))
-  assert.match(source, /Revocation checks may request the issuer/)
-  assert.match(source, /status-list checks may make network requests/)
+  const note = source.slice(source.indexOf('class="v-note v-privacy"'), source.indexOf('</p>', source.indexOf('class="v-note v-privacy"')))
+  assert.match(note, /checked in your browser/)
+  assert.match(note, /Nothing you open, drop or paste here is sent\s+to this site/)
+  assert.match(note, /When a credential names an organization, the page asks a public DNS\s+resolver/)
+  assert.match(note, /learns the\s+domain, not the credential or who holds it/)
+  assert.ok(source.indexOf('class="v-note v-privacy"') < source.indexOf("@click=\"check(input, 'text')\""))
+  // The status-list fetch and its disclosures went with the TypeScript verifier.
+  assert.doesNotMatch(source, /status host|attempts to fetch|status-list checks may make network requests|Signature valid/)
 })
 
-test('verifier separates signatures, unresolved status, anchors and trust', () => {
+test('verifier shows the reference verifier’s verdicts, not its own', () => {
   const source = read('pages/verify.vue')
-  assert.match(source, /An unchecked revocation status is not proof that/)
-  assert.match(source, /A valid signature alone does not settle revocation/)
+  assert.doesNotMatch(source, /verifyCredential|sample-credential\.json/)
+  assert.match(source, /checkCredential\(/)
+  assert.match(source, /\/sample-share\.json/)
+  const verdicts = read('utils/verdict.ts')
+  for (const verdict of ['Valid', 'Not valid', 'Can’t confirm yet']) assert.match(verdicts, new RegExp(`'${verdict}'`))
   assert.match(source, /Chain anchors are not checked here/)
-  assert.match(source, /does not\s+establish assessment quality, issuer authority or recognition/)
+  assert.match(source, /does not establish assessment quality or recognition by an institution/)
+  assert.match(source, /The page cannot tell who holds a credential/)
 })
 
 test('search palette reaches every top-level page', () => {
@@ -59,7 +65,7 @@ function copyFiles() {
   return [
     ...walk('pages'), ...walk('components'), ...walk('layouts'),
     'error.vue', 'app.vue', 'nuxt.config.ts', 'content/evidence.ts',
-    'composables/useSiteSchema.ts', 'netlify/email/confirmation.ts',
+    'composables/useSiteSchema.ts', 'utils/verdict.ts', 'utils/credentialCheck.ts', 'netlify/email/confirmation.ts',
     'netlify/functions/early-access.ts', 'netlify/functions/enquiry.ts', 'public/app-open.html',
   ].filter(path => /\.(vue|ts|html)$/.test(path))
 }

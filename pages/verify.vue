@@ -2,83 +2,138 @@
 /**
  * The claim "anyone can check a credential without asking us", made executable.
  *
- * Verification runs entirely in this page — see `utils/credential.ts`. Nothing
- * is uploaded, because there is nothing to upload to; a credential pasted here
- * never leaves the tab. That is worth saying plainly on the page, since a
- * verifier that quietly posted credentials to a server would invert the whole
- * promise.
+ * The page runs the reference verifier, the same Rust library the app and the
+ * CLI use, compiled to WebAssembly (composables/useVerifierModule.ts), on a
+ * share link, a share file or a bare credential. It shows the three verdicts in
+ * the wording every surface shares (utils/verdict.ts). Nothing is uploaded and
+ * no status list is fetched: a share file carries its issuer’s signed lists.
+ * The one request to another origin is the organization lookup
+ * (utils/credentialCheck.ts).
  */
+import { SHARE_FRAGMENT_SCRIPT, takeShareFragment } from '~/utils/shareFragment'
+import { checkCredential } from '~/utils/credentialCheck'
+import type { CheckResult } from '~/utils/credentialCheck'
+import { verdictCounts } from '~/utils/verdict'
+
 definePageMeta({ layout: 'landing' })
+
+const DESCRIPTION = 'Check an Alexandria credential in your browser with the reference verifier: open a share link, drop a share file or paste a credential. No account, and nothing is sent to this site.'
 
 useHead({
   title: 'Verify a credential — Alexandria',
   meta: [
-    { name: 'description', content: 'Check an Alexandria credential signature in your browser, without an account or credential upload. Revocation checks may request the issuer’s status list.' },
+    { name: 'description', content: DESCRIPTION },
     { property: 'og:title', content: 'Verify a credential — Alexandria' },
-    { property: 'og:description', content: 'Check a credential signature in your browser. No account or credential upload; status-list checks may make network requests.' },
+    { property: 'og:description', content: DESCRIPTION },
     { property: 'og:url', content: 'https://alexandria.ifftu.dev/verify' },
     { property: 'og:image', content: 'https://alexandria.ifftu.dev/og/verify.jpg' },
     { property: 'og:image:alt', content: 'Verify — check an Alexandria credential yourself, in your browser.' },
     { name: 'twitter:image', content: 'https://alexandria.ifftu.dev/og/verify.jpg' },
     { name: 'twitter:image:alt', content: 'Verify — check an Alexandria credential yourself, in your browser.' },
     { name: 'twitter:title', content: 'Verify a credential — Alexandria' },
-    { name: 'twitter:description', content: 'Check a credential signature in your browser. No account or credential upload; status-list checks may make network requests.' },
+    { name: 'twitter:description', content: DESCRIPTION },
   ],
   link: [{ rel: 'canonical', href: 'https://alexandria.ifftu.dev/verify' }],
+  // Read a share link's fragment and clear it from the address before any
+  // other script runs (utils/shareFragment.ts).
+  script: [{ key: 'share-fragment', tagPriority: 'critical', innerHTML: SHARE_FRAGMENT_SCRIPT }],
 })
 
+type Source = 'link' | 'file' | 'text' | 'sample' | 'altered'
+const SOURCE_LINE: Record<Source, string> = {
+  link: 'From the share link you opened. Its contents are no longer in the address bar.',
+  file: 'From the file you opened.',
+  text: 'From what you pasted.',
+  sample: 'From the sample share file.',
+  altered: 'From the box, with one claim changed.',
+}
+
 const input = ref('')
-const outcome = ref<VerifyOutcome | null>(null)
+const result = ref<(CheckResult & { source: Source }) | null>(null)
 const busy = ref(false)
 const dragging = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
+let latest = 0
 
-async function run() {
-  if (!input.value.trim()) return
+async function check(text: string, source: Source) {
+  if (!text.trim()) return
+  const run = ++latest
   busy.value = true
-  outcome.value = null
+  result.value = null
+  let checked: CheckResult
   try {
-    const parsed = JSON.parse(input.value)
-    outcome.value = await verifyCredential(parsed)
+    const verifier = await loadVerifierModule()
+    checked = await checkCredential(text, { verifier, fetch: (url, init) => fetch(url, init) })
   }
   catch {
-    outcome.value = {
-      valid: false,
-      checks: [],
-      error: 'That is not valid JSON. Paste the whole credential file, including the outer braces.',
-    }
+    checked = { ok: false, message: 'The verifier did not load. Reload the page; if it still fails, your browser may be blocking WebAssembly.' }
   }
-  finally {
-    busy.value = false
-  }
+  if (run !== latest) return
+  result.value = { ...checked, source }
+  busy.value = false
 }
 
+const views = computed(() => (result.value?.ok ? result.value.views : []))
+const counts = computed(() => verdictCounts(views.value))
+
+function onHashChange() {
+  const fragment = takeShareFragment()
+  if (fragment) void check(fragment, 'link')
+}
+
+onMounted(() => {
+  window.addEventListener('hashchange', onHashChange)
+  const fragment = takeShareFragment()
+  if (fragment) void check(fragment, 'link')
+  // Start fetching the module now, so the first check does not wait for it.
+  else loadVerifierModule().catch(() => { /* reported when a check runs */ })
+})
+onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
+
+/**
+ * The sample is a copy of the `bundle` in the app repository's
+ * `crates/alexandria-verify/tests/vectors/bundles/01-signed-lists-clear.json`:
+ * a share file holding one credential and its issuer's revocation and
+ * suspension lists, all signed with a test key published with the vectors.
+ */
 async function loadSample() {
-  const res = await fetch('/sample-credential.json')
+  const res = await fetch('/sample-share.json')
   input.value = JSON.stringify(await res.json(), null, 2)
-  await run()
+  await check(input.value, 'sample')
 }
 
-/** Tamper with the loaded credential, to show the check has teeth. */
+/** Change one claim in what is loaded, to show the check has teeth. */
 async function tamper() {
-  try {
-    const vc = JSON.parse(input.value)
-    if (!vc.credentialSubject) return
-    vc.credentialSubject.level = vc.credentialSubject.level === 'Create' ? 'Apply' : 'Create'
-    input.value = JSON.stringify(vc, null, 2)
-    await run()
-  }
-  catch { /* nothing loaded yet */ }
+  let doc: unknown
+  try { doc = JSON.parse(input.value) }
+  catch { return }
+  if (typeof doc !== 'object' || doc === null) return
+  const record = doc as { credentials?: unknown, credentialSubject?: unknown }
+  const target = Array.isArray(record.credentials) ? record.credentials[0] as { credentialSubject?: unknown } | undefined : record
+  const subject = target?.credentialSubject
+  if (typeof subject !== 'object' || subject === null) return
+  const s = subject as Record<string, unknown>
+  s.level = s.level === 5 ? 4 : 5
+  input.value = JSON.stringify(doc, null, 2)
+  await check(input.value, 'altered')
+}
+
+async function readFile(file: File | undefined) {
+  if (!file) return
+  input.value = await file.text()
+  await check(input.value, 'file')
 }
 
 async function onDrop(event: DragEvent) {
   dragging.value = false
-  const file = event.dataTransfer?.files?.[0]
-  if (!file) return
-  input.value = await file.text()
-  await run()
+  await readFile(event.dataTransfer?.files?.[0])
 }
 
-const hasSubject = computed(() => Boolean(outcome.value?.subject || outcome.value?.claim))
+async function onPick(event: Event) {
+  const picker = event.target as HTMLInputElement
+  await readFile(picker.files?.[0])
+  picker.value = ''
+}
 </script>
 
 <template>
@@ -90,9 +145,8 @@ const hasSubject = computed(() => Boolean(outcome.value?.subject || outcome.valu
         <p class="eyebrow hero-eyebrow">Verify</p>
         <h1>Check a credential yourself.</h1>
         <p class="hero-lede">
-          Paste a credential and this page checks its signature against the issuer’s own key —
-          in your browser, without an account or uploading the credential JSON.
-          Revocation checks may request the issuer’s status list.
+          Open a share link, drop a share file or paste a credential. This page runs the same
+          verifier as the Alexandria app, in your browser, and tells you whether you can rely on it.
         </p>
       </div>
     </section>
@@ -112,115 +166,120 @@ const hasSubject = computed(() => Boolean(outcome.value?.subject || outcome.valu
             @dragleave="dragging = false"
             @drop.prevent="onDrop"
           >
-            <label class="sr-only" for="vc-input">Credential JSON</label>
+            <label class="sr-only" for="vc-input">Share link, share file or credential</label>
             <textarea
               id="vc-input"
               v-model="input"
               spellcheck="false"
-              placeholder="Paste credential JSON here, or drop the file."
+              autocomplete="off"
+              placeholder="Paste a share link, a share file or a credential here, or drop the file."
             />
           </div>
 
           <p class="v-note v-privacy">
-            The signature is checked locally. If the credential names a status list at an HTTPS
-            URL (or an HTTP URL on localhost), this page attempts to fetch that list. The status
-            host may receive your IP address and the requested URL; the credential JSON is not
-            uploaded. Browser or site security policies may block the request.
+            The credential is checked in your browser. Nothing you open, drop or paste here is sent
+            to this site. When a credential names an organization, the page asks a public DNS
+            resolver (Cloudflare) for that organization’s domain record. The resolver learns the
+            domain, not the credential or who holds it.
           </p>
 
           <div class="v-actions">
-            <button type="button" class="btn" :disabled="busy || !input.trim()" @click="run">
+            <button type="button" class="btn" :disabled="busy || !input.trim()" @click="check(input, 'text')">
               {{ busy ? 'Checking…' : 'Verify' }}
             </button>
+            <button type="button" class="btn-ghost btn-solid" @click="fileInput?.click()">Open a file</button>
+            <input ref="fileInput" class="sr-only" type="file" accept=".json,application/json" tabindex="-1" aria-hidden="true" @change="onPick">
             <button type="button" class="btn-ghost btn-solid" @click="loadSample">Load a sample</button>
             <button v-if="input.trim()" type="button" class="btn-ghost btn-solid" @click="tamper">
               Alter it
             </button>
           </div>
           <p class="v-note">
-            Altering the sample changes one claim in it — the signature fails immediately, which is
-            the entire point of a credential you can check.
+            The sample is a share file signed with a published test key. Altering it changes one
+            claim, and the signature no longer matches.
           </p>
         </div>
 
-        <div>
+        <div aria-live="polite">
           <div class="v-head">
             <h2 class="v-col-h">Result</h2>
           </div>
 
-          <div v-if="!outcome" class="v-empty">
+          <div v-if="busy" class="v-empty">
+            <p>Checking…</p>
+          </div>
+
+          <div v-else-if="!result" class="v-empty">
             <p>Nothing checked yet.</p>
             <p class="v-note">Load the sample if you don’t have a credential on hand.</p>
           </div>
 
-          <div v-else class="v-result" :class="outcome.valid ? 'ok' : 'no'">
-            <p class="v-verdict">
-              <span aria-hidden="true">{{ outcome.valid ? '✓' : '✕' }}</span>
-              {{ outcome.valid ? 'Signature valid' : 'Not valid' }}
-            </p>
-            <p v-if="outcome.error" class="v-err">{{ outcome.error }}</p>
-            <p class="v-note">
-              Read each check below. A valid signature does not establish the issuer’s authority
-              or the truth of the skill claim. An unchecked revocation status is not proof that
-              the credential has not been revoked.
-            </p>
-
-            <dl v-if="hasSubject" class="v-meta">
-              <template v-if="outcome.issuer">
-                <dt>Issued by</dt><dd class="mono">{{ outcome.issuer }}</dd>
-              </template>
-              <template v-if="outcome.subject">
-                <dt>Held by</dt><dd class="mono">{{ outcome.subject }}</dd>
-              </template>
-              <template v-if="outcome.claim">
-                <dt>Claim</dt><dd>{{ outcome.claim }}</dd>
-              </template>
-            </dl>
-
-            <ul v-if="outcome.checks.length" class="v-checks">
-              <li v-for="check in outcome.checks" :key="check.id" :class="check.state">
-                <span class="v-mark" aria-hidden="true">
-                  {{ check.state === 'pass' ? '✓' : check.state === 'fail' ? '✕' : '–' }}
-                </span>
-                <span>
-                  <b>{{ check.label }}</b>
-                  <span class="v-detail">{{ check.detail }}</span>
-                </span>
-              </li>
-            </ul>
+          <div v-else-if="!result.ok" class="v-empty v-refused">
+            <p>{{ result.message }}</p>
           </div>
+
+          <template v-else>
+            <p class="v-source">{{ SOURCE_LINE[result.source] }}</p>
+
+            <div v-if="views.length === 0" class="v-empty">
+              <p>This holds no credentials.</p>
+            </div>
+
+            <VerdictBlock v-else-if="views.length === 1" :view="views[0]!" />
+
+            <template v-else>
+              <dl class="v-counts" :aria-label="`${views.length} credentials`">
+                <div class="valid"><dt>Valid</dt><dd>{{ counts.valid }}</dd></div>
+                <div class="cannot-confirm"><dt>Can’t confirm yet</dt><dd>{{ counts.cannotConfirm }}</dd></div>
+                <div class="not-valid"><dt>Not valid</dt><dd>{{ counts.notValid }}</dd></div>
+              </dl>
+              <ol class="v-rows">
+                <li v-for="(view, i) in views" :key="i">
+                  <VerdictBlock :view="view" :label="`Credential ${i + 1}`" row />
+                </li>
+              </ol>
+            </template>
+
+            <p v-if="result.lookups.length" class="v-note">
+              Asked the DNS resolver for {{ result.lookups.join(', ') }}.
+            </p>
+          </template>
         </div>
       </div>
 
       <div class="v-explain">
-        <h2 class="h-sec">What just happened</h2>
+        <h2 class="h-sec">What this checks</h2>
         <ol class="v-steps">
           <li>
-            <b>The issuer’s key came out of the credential itself.</b>
+            <b>Who signed it, and that nothing changed since.</b>
             An Alexandria issuer is a <span class="mono">did:key</span>, which carries its own public
-            key. There is no key server to ask and no directory to trust.
+            key, so there is no key server to ask. The signature covers every field: change one value
+            and it no longer matches.
           </li>
           <li>
-            <b>The credential was canonicalized.</b>
-            Field order does not change meaning, so the bytes are normalized (RFC 8785) before
-            checking — reorder the fields and it still verifies; change a value and it does not.
+            <b>Whether the issuer still stands behind it.</b>
+            A share link or share file carries the issuer’s revocation and suspension lists, signed by
+            the issuer. The page checks each list is the issuer’s, then reads the credential’s entry.
+            A bare credential carries no lists, so the answer for one that names them is
+            “Can’t confirm yet”, never “Valid”.
           </li>
           <li>
-            <b>The signature was checked with Ed25519.</b>
-            This is the same procedure the app performs, reimplemented here. If it passes, the
-            credential is exactly as the issuer signed it.
+            <b>Who stands behind it.</b>
+            A credential may name an organization. The page names it only when the organization’s
+            own domain lists the signing key; otherwise it shows the key. A self-reported credential
+            says so.
           </li>
         </ol>
         <p class="v-note">
-          <b>Revocation is a separate check.</b> For a supported status-list URL, this page attempts
-          to fetch the list, verifies its issuer and signature, then reads the credential’s status
-          bit. A missing, unsupported, unreachable or unverifiable list is reported as unchecked,
-          not as proof of non-revocation. A valid signature alone does not settle revocation.
+          <b>This is the reference verifier.</b> The app, its command-line tool and this page run the
+          same library (<span class="mono">alexandria-verify</span>, MIT OR Apache-2.0), so they give the
+          same answer for the same file. The page cannot tell who holds a credential: confirm the
+          person by your own means.
         </p>
         <p class="v-note">
           <b>Chain anchors are not checked here.</b> This page does not query Cardano to confirm an
-          anchor. Inspect the separate result for each check; signature verification does not
-          establish assessment quality, issuer authority or recognition by an institution.
+          anchor. A valid credential tells you who signed it and that they still stand behind it; it
+          does not establish assessment quality or recognition by an institution.
         </p>
         <p class="v-note">
           See <NuxtLink to="/technology" class="plausible-event-name=Nav-Technology">the credential format and how it is signed</NuxtLink> if you would rather
@@ -233,10 +292,10 @@ const hasSubject = computed(() => Boolean(outcome.value?.subject || outcome.valu
 
 <style scoped>
 .v-grid { display: grid; gap: 26px; }
-@media (min-width: 900px) { .v-grid { grid-template-columns: 1fr 1fr; gap: 32px; } }
+@media (min-width: 900px) { .v-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; } }
 
 .v-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-/* Column labels, not section headings — "What just happened" below is the
+/* Column labels, not section headings — "What this checks" below is the
    real heading on this page and takes the site-wide .h-sec. */
 .v-col-h { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
 
@@ -249,7 +308,7 @@ const hasSubject = computed(() => Boolean(outcome.value?.subject || outcome.valu
 .v-drop.on { border-color: rgb(var(--color-primary)); background: rgb(var(--color-primary) / 0.05); }
 .v-drop textarea {
   width: 100%;
-  min-height: 260px;
+  min-height: 220px;
   resize: vertical;
   border: 0;
   outline: none;
@@ -263,36 +322,35 @@ const hasSubject = computed(() => Boolean(outcome.value?.subject || outcome.valu
 
 .v-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
-.v-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.6; color: rgb(var(--color-muted-foreground)); }
+.v-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.6; color: rgb(var(--color-muted-foreground)); overflow-wrap: anywhere; }
 .v-note a { color: rgb(var(--color-primary)); }
 
-.v-empty, .v-result {
+.v-empty {
   border: 1px solid rgb(var(--color-border));
   border-radius: 14px;
   padding: 20px;
   background: rgb(var(--color-card));
 }
 .v-empty p { margin: 0; font-size: 14px; color: rgb(var(--color-muted-foreground)); }
-.v-result.ok { border-color: rgb(var(--color-ok) / 0.5); }
-.v-result.no { border-color: rgb(var(--color-no) / 0.5); }
+.v-empty .v-note { margin-top: 8px; font-size: 12.5px; }
+.v-refused p { color: rgb(var(--color-foreground)); }
 
-.v-verdict { margin: 0; font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
-.v-result.ok .v-verdict { color: rgb(var(--color-ok)); }
-.v-result.no .v-verdict { color: rgb(var(--color-no)); }
-.v-err { margin: 8px 0 0; font-size: 13px; color: rgb(var(--color-no)); }
+.v-source { margin: 0 0 10px; font-size: 12.5px; color: rgb(var(--color-muted-foreground)); }
 
-.v-meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 16px 0 0; }
-.v-meta dt { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: rgb(var(--color-muted-foreground)); padding-top: 2px; }
-.v-meta dd { margin: 0; font-size: 12.5px; line-height: 1.5; word-break: break-all; }
+.v-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.v-counts > div {
+  border: 1px solid rgb(var(--color-border));
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgb(var(--color-card));
+}
+.v-counts dt { font-size: 12px; font-weight: 600; color: rgb(var(--color-muted-foreground)); }
+.v-counts dd { margin: 2px 0 0; font-family: var(--font-display); font-size: 26px; font-weight: 300; line-height: 1.1; }
+.v-counts .valid dd { color: rgb(var(--color-ok)); }
+.v-counts .cannot-confirm dd { color: rgb(var(--color-warn)); }
+.v-counts .not-valid dd { color: rgb(var(--color-no)); }
 
-.v-checks { list-style: none; margin: 16px 0 0; padding: 14px 0 0; border-top: 1px solid rgb(var(--color-border)); display: grid; gap: 10px; }
-.v-checks li { display: flex; gap: 10px; font-size: 12.5px; line-height: 1.5; }
-.v-mark { flex: none; width: 15px; font-weight: 700; }
-.v-checks li.pass .v-mark { color: rgb(var(--color-ok)); }
-.v-checks li.fail .v-mark { color: rgb(var(--color-no)); }
-.v-checks li.skip .v-mark { color: rgb(var(--color-muted-foreground)); }
-.v-checks b { display: block; font-size: 12.5px; }
-.v-detail { display: block; color: rgb(var(--color-muted-foreground)); margin-top: 1px; }
+.v-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 
 .v-explain { margin-top: 42px; max-width: 74ch; }
 .v-steps { list-style: revert; margin: 12px 0 0; padding-inline-start: 20px; display: grid; gap: 12px; }
