@@ -1,3 +1,65 @@
+// Content security policy, one per page.
+//
+// The site carries deep links into the desktop and mobile app (/guardian/*,
+// /course/*, /classroom/*, /open), so a script-injection here has a path toward
+// app users rather than stopping at a marketing page.
+//
+// The policy is written against what this site actually serves, which was
+// checked against a real `npm run generate` output rather than assumed:
+//
+//   script-src 'unsafe-inline'  — Nuxt emits several inline scripts per page
+//     (the import map, the no-flash theme bootstrap, `window.__NUXT__`) and a
+//     static `generate` build has no nonce to hand them. Removing this needs
+//     build-side CSP hash support, not a header edit, and shipping a policy
+//     that blanks the site is worse than shipping an honest one. Recorded as
+//     still open in the monorepo security audit index (alexandria repo,
+//     docs/audits/monorepo-security-2026-08.md).
+//   script-src https://plausible.io — the analytics bundle.
+//   connect-src https://plausible.io — where it sends events.
+//
+// The directives that DO bite without that work are still worth having:
+// `connect-src` bounds where injected script could exfiltrate to,
+// `frame-ancestors 'none'` stops clickjacking (and is the half browsers honour
+// over X-Frame-Options), `object-src 'none'` and `base-uri 'none'` close two
+// classic injection vectors, and `form-action 'self'` stops a form being
+// repointed at another origin.
+//
+// /verify gets its own policy. It runs the reference verifier as WebAssembly,
+// which needs 'wasm-unsafe-eval' (compiling wasm, not JavaScript `eval`), and
+// its one cross-origin request is the organisation lookup to Cloudflare's
+// DNS-over-HTTPS resolver. It allows no analytics origin: a share link carries
+// a credential after `#`, and Plausible sends the full address with every page
+// view. app.vue leaves the Plausible script off that page to match.
+//
+// Every policy lives here, and nowhere else, because a browser enforces every
+// policy header on a response: a page given the site policy from netlify.toml
+// and its own from dist/_headers would be held to both, and refused the
+// verifier. Nitro
+// writes these rules to dist/_headers; scripts/order-headers.mjs sorts them
+// broad to narrow, and Netlify serves the last matching rule for a header, so
+// /verify and /verify.html get exactly one policy, their own.
+//
+// A policy belongs to the document, so a client-side navigation into /verify
+// would keep the previous page's policy and the verifier would be refused.
+// Every link to /verify is therefore a full page load: see
+// middleware/verify-full-load.global.ts.
+const csp = ({ script, connect }: { script: string, connect: string }) => [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' ${script}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  `connect-src 'self' ${connect}`,
+  "media-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join('; ')
+
+const SITE_CSP = csp({ script: 'https://plausible.io', connect: 'https://plausible.io' })
+const VERIFY_CSP = csp({ script: "'wasm-unsafe-eval'", connect: 'https://cloudflare-dns.com' })
+
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
 
@@ -17,6 +79,17 @@ export default defineNuxtConfig({
   modules: [
     '@nuxtjs/sitemap',
   ],
+
+  // Production only: `nuxt dev` serves these headers too, and the site policy's
+  // `frame-ancestors 'none'` would stop the devtools panel loading its frame.
+  // The dev server never had a policy while it lived in netlify.toml either.
+  $production: {
+    routeRules: {
+      '/**': { headers: { 'Content-Security-Policy': SITE_CSP } },
+      '/verify': { headers: { 'Content-Security-Policy': VERIFY_CSP } },
+      '/verify.html': { headers: { 'Content-Security-Policy': VERIFY_CSP } },
+    },
+  },
 
   // Emit the prerendered static site to `dist/` so it matches
   // netlify.toml's `publish = "dist"`. (Nuxt 4's default is
