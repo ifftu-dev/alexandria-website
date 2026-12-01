@@ -3,11 +3,12 @@
  * vectors: vectors in, decisions out. It must give the reference decision,
  * pending reasons and flags for every one.
  *
- * Needs the module in public/verifier (npm run fetch:verifier); skipped without it.
+ * Needs the module in public/verifier (npm run fetch:verifier): skipped without
+ * it locally, failed without it in CI (vector-support.mjs, skipWithoutVerifier).
  */
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
-import { HAVE_VERIFIER, NO_VERIFIER, inputFor, loadBrowserBuild, signDataIntegrity, vectors } from './vector-support.mjs'
+import { inputFor, loadBrowserBuild, skipWithoutVerifier, signDataIntegrity, vectors } from './vector-support.mjs'
 
 /**
  * The only exceptions. These two vectors set a policy other than the default,
@@ -16,9 +17,9 @@ import { HAVE_VERIFIER, NO_VERIFIER, inputFor, loadBrowserBuild, signDataIntegri
  */
 const NON_DEFAULT_POLICY = ['09-expired-permissive-policy', '10-type-not-allowed']
 
-const skip = !HAVE_VERIFIER && NO_VERIFIER
+const skip = skipWithoutVerifier()
 let verifier
-before(async () => { if (HAVE_VERIFIER) verifier = await loadBrowserBuild() })
+before(async () => { if (!skip) verifier = await loadBrowserBuild() })
 
 const run = (input, now, trust = null) => JSON.parse(verifier.verify(input, now, null, trust)).credentials
 

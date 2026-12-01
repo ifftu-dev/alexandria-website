@@ -6,11 +6,11 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import { LOOKUP_TIMEOUT_MS, RESOLVER, checkCredential, lookupTxt, txtRecord } from '../utils/credentialCheck.ts'
-import { HAVE_VERIFIER, NO_VERIFIER, loadBrowserBuild, shareFragment, txtValue, vector } from './vector-support.mjs'
+import { loadBrowserBuild, skipWithoutVerifier, shareFragment, txtValue, vector } from './vector-support.mjs'
 
-const skip = !HAVE_VERIFIER && NO_VERIFIER
+const skip = skipWithoutVerifier()
 let verifier
-before(async () => { if (HAVE_VERIFIER) verifier = await loadBrowserBuild() })
+before(async () => { if (!skip) verifier = await loadBrowserBuild() })
 
 /** A DoH JSON answer for `name` carrying TXT records given as their `data` strings. */
 const answer = (name, ...data) => Response.json({ Status: 0, Answer: data.map(d => ({ name, type: 16, TTL: 300, data: d })) })

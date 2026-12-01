@@ -20,6 +20,21 @@ export const VERIFIER_DIR = join(ROOT, 'public/verifier')
 export const HAVE_VERIFIER = existsSync(join(VERIFIER_DIR, 'alexandria_verify_wasm_bg.wasm'))
 export const NO_VERIFIER = 'no public/verifier: set ALEXANDRIA_VERIFY_WASM_ARCHIVE and run npm run fetch:verifier'
 
+/**
+ * The `skip` option for a test that needs the module: false when it is there;
+ * the reason to skip when it is not, locally. In CI (`CI=true`) a missing
+ * module throws instead, so a broken fetch fails the run rather than skipping
+ * the vectors. The CI job that runs before any module can exist sets
+ * `ALEXANDRIA_VERIFIER_ABSENT_OK=1`; the job after the fetch does not.
+ */
+export function skipWithoutVerifier({ present = HAVE_VERIFIER, env = process.env } = {}) {
+  if (present) return false
+  if (env.CI === 'true' && !env.ALEXANDRIA_VERIFIER_ABSENT_OK) {
+    throw new Error(`CI needs the verifier module for these tests: ${NO_VERIFIER}`)
+  }
+  return NO_VERIFIER
+}
+
 /** `[name, vector]` for every numbered vector in `dir` (relative to VECTORS), in order. */
 export function vectors(dir = '') {
   const base = join(VECTORS, dir)

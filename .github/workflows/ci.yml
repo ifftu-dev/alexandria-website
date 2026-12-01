@@ -22,8 +22,13 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "npm"
       - run: npm ci
+      # No verifier module exists in this job, so the tests that need it skip
+      # here; the generated job runs them after its fetch, where a missing
+      # module fails.
       - name: Public copy and form regression tests
         run: node --test tests/*.test.mjs
+        env:
+          ALEXANDRIA_VERIFIER_ABSENT_OK: "1"
       - name: TypeScript type-check
         run: npx nuxi typecheck
       - name: Build
@@ -47,6 +52,8 @@ jobs:
         run: npm run generate
         env:
           NETLIFY: "true"
+      - name: Browser build over the vectors, organization lookup and copy
+        run: npm test
       - name: Headers, analytics and verifier in dist/
         run: npm run test:build
       - run: npx playwright install --with-deps chromium
