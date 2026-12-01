@@ -28,6 +28,15 @@ test('TXT data is unquoted and its strings joined', () => {
   ]) assert.equal(txtRecord(data), want, data)
 })
 
+test('escaped bytes are decoded as UTF-8, across split strings', () => {
+  // "Université" as a resolver presents it: é is the two bytes \195\169.
+  assert.equal(txtRecord('"v=alexandria-org1; name=Universit\\195\\169 de Lyon"'), 'v=alexandria-org1; name=Université de Lyon')
+  // A record split between the two bytes of one character still joins whole.
+  assert.equal(txtRecord('"name=Universit\\195" "\\169; key=did:key:z6Mk"'), 'name=Université; key=did:key:z6Mk')
+  // Raw (unescaped) non-ASCII passes through, and quotes and backslashes unescape.
+  assert.equal(txtRecord('"name=Ærø \\"Co\\" a\\\\b"'), 'name=Ærø "Co" a\\b')
+})
+
 test('a lookup asks the one resolver for the name, in its JSON form', async () => {
   const seen = []
   const fetch = async (url, init) => { seen.push({ url: String(url), init }); return answer('_alexandria.org.example', '"a" "b"', '"c"') }

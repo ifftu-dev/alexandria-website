@@ -30,25 +30,33 @@ export interface LookupOptions {
 /**
  * One TXT record from a DoH JSON `data` field. The resolver keeps the record's
  * presentation form: each character-string quoted, a long record split into
- * several (`"a" "b"`), with `\"`, `\\` and `\DDD` escapes. Unquote and join.
+ * several (`"a" "b"`), with `\"`, `\\` and `\DDD` escapes, where `\DDD` is
+ * one byte in decimal. Unquote and join, collecting bytes and decoding them
+ * as UTF-8 at the end, so a character whose bytes are escaped (or split
+ * between two strings) comes through whole.
  */
 export function txtRecord(data: string): string {
   if (!data.trimStart().startsWith('"')) return data
-  let out = ''
+  const utf8 = new TextEncoder()
+  const bytes: number[] = []
+  const text = (chunk: string) => { for (const b of utf8.encode(chunk)) bytes.push(b) }
   let quoted = false
   for (let i = 0; i < data.length; i++) {
-    const c = data[i]
+    const c = data[i]!
     if (c === '"') { quoted = !quoted; continue }
     if (!quoted) continue
     if (c === '\\') {
       const digits = data.slice(i + 1, i + 4)
-      if (/^\d{3}$/.test(digits)) { out += String.fromCharCode(Number(digits)); i += 3 }
-      else if (i + 1 < data.length) { out += data[i + 1]; i += 1 }
+      if (/^\d{3}$/.test(digits) && Number(digits) < 256) { bytes.push(Number(digits)); i += 3 }
+      else if (i + 1 < data.length) { text(data[i + 1]!); i += 1 }
       continue
     }
-    out += c
+    // Keep a surrogate pair together so it encodes as one character.
+    const code = c.charCodeAt(0)
+    if (code >= 0xD800 && code < 0xDC00 && i + 1 < data.length) { text(c + data[i + 1]); i += 1 }
+    else text(c)
   }
-  return out
+  return new TextDecoder().decode(new Uint8Array(bytes))
 }
 
 interface DohAnswer { type?: unknown, data?: unknown }
