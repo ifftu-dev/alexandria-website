@@ -23,3 +23,6 @@ deno.lock
 
 # Lighthouse CI run output
 .lighthouseci/
+
+# Browser build of the verifier, unpacked by scripts/fetch-verifier.mjs
+/public/verifier/

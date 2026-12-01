@@ -8,7 +8,8 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
-    "generate": "nuxt generate && node scripts/order-headers.mjs",
+    "fetch:verifier": "node scripts/fetch-verifier.mjs",
+    "generate": "node scripts/fetch-verifier.mjs && nuxt generate && node scripts/order-headers.mjs",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "test:e2e": "playwright test",
