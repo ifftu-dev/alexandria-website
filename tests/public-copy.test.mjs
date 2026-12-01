@@ -57,6 +57,9 @@ test('privacy policy discloses the one third-party origin the site loads', () =>
   assert.match(read('app.vue'), /https:\/\/plausible\.io\//)
   assert.match(privacy, /Plausible/)
   assert.doesNotMatch(privacy, /embeds nothing from another origin/)
+  // The verify page's one request elsewhere is disclosed too.
+  assert.match(read('utils/credentialCheck.ts'), /https:\/\/cloudflare-dns\.com\//)
+  assert.match(privacy, /The verify page loads no analytics; when a credential checked there names an organization, it asks Cloudflare’s public DNS resolver/)
 })
 
 /** Every file a visitor or crawler reads text from, minus the dated blog posts. */
