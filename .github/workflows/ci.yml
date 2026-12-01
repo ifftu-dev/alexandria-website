@@ -28,3 +28,27 @@ jobs:
         run: npx nuxi typecheck
       - name: Build
         run: npm run build
+
+  # The static output that ships: per-page policy in dist/_headers, analytics
+  # off /verify, and the verifier module loading under the /verify policy.
+  # `generate` fetches the pinned verifier, so this fails while
+  # verifier.pin.json holds the UNRELEASED placeholder (docs/deployment.md).
+  generated:
+    name: Generated output
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+      - run: npm ci
+      - name: Build static output
+        run: npm run generate
+        env:
+          NETLIFY: "true"
+      - name: Headers, analytics and verifier in dist/
+        run: npm run test:build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify page in a browser, under its served headers
+        run: npm run test:e2e:local
