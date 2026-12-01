@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -29,6 +29,7 @@ test('verifier says what leaves the browser, before the Verify action', () => {
 
 test('verifier shows the reference verifier’s verdicts, not its own', () => {
   const source = read('pages/verify.vue')
+  assert.equal(existsSync(new URL('../utils/credential.ts', import.meta.url)), false, 'the TypeScript verifier is gone')
   assert.doesNotMatch(source, /verifyCredential|sample-credential\.json/)
   assert.match(source, /checkCredential\(/)
   assert.match(source, /\/sample-share\.json/)
