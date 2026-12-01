@@ -47,7 +47,7 @@ test('search palette reaches every top-level page', () => {
 
 test('privacy policy discloses the one third-party origin the site loads', () => {
   const privacy = read('pages/privacy.vue')
-  assert.match(read('nuxt.config.ts'), /https:\/\/plausible\.io\//)
+  assert.match(read('app.vue'), /https:\/\/plausible\.io\//)
   assert.match(privacy, /Plausible/)
   assert.doesNotMatch(privacy, /embeds nothing from another origin/)
 })

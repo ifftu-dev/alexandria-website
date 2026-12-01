@@ -92,24 +92,10 @@ export default defineNuxtConfig({
           innerHTML: `(function(){try{var d=document.documentElement;var t=localStorage.getItem('alexandria-theme')||'system';if(t==='dark'||(t==='system'&&!matchMedia('(prefers-color-scheme:light)').matches))d.classList.add('dark')}catch(e){}})()`,
           type: 'text/javascript',
         },
-        {
-          src: 'https://plausible.io/js/script.outbound-links.file-downloads.tagged-events.js',
-          defer: true,
-          'data-domain': 'alexandria.ifftu.dev',
-        },
-        {
-          innerHTML: `window.plausible=window.plausible||function(){(window.plausible.q=window.plausible.q||[]).push(arguments)}`,
-          type: 'text/javascript',
-        },
       ],
       link: [
-        // Plausible is the only third-party origin left on the page. The script
-        // is deferred, so the browser discovers it late; warming DNS, TCP and
-        // TLS up front is worth ~80ms on desktop and ~300ms on mobile.
-        // No `crossorigin` here on purpose: the Plausible tag is a classic
-        // script fetched in non-CORS mode, and a CORS-mode preconnect opens a
-        // separate connection that the script then cannot reuse.
-        { rel: 'preconnect', href: 'https://plausible.io' },
+        // Plausible and its preconnect are added per page in app.vue, which
+        // leaves them off /verify.
         // Declared before the raster icons on purpose: a browser that supports
         // SVG favicons takes the first one it understands, and only this file
         // follows the reader's colour scheme.
