@@ -75,7 +75,7 @@ export interface CheckRow {
   detail: string
 }
 
-export interface VerdictDetails {
+export interface DetailsView {
   credentialId: string
   /** Who stands behind it, when the signature was checked. */
   provenance: ProvenanceLine | null
@@ -101,7 +101,7 @@ export interface VerdictView {
   provenance: ProvenanceLine | null
   /** Valid only: the status date, or that it names no status list. */
   status: string | null
-  details: VerdictDetails
+  details: DetailsView
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -137,6 +137,12 @@ function pending(reasons: string[]): { reason: string, nextStep: string } {
   return { reason: 'The verifier did not say what is missing.', nextStep: USE_APP }
 }
 
+/** One reason a credential is not valid: the verifier's code and its sentence. */
+interface Rejection {
+  code: string
+  sentence: string
+}
+
 const CUSTODY: Record<string, string> = {
   issuer_custody_self_issued: 'It says the issuer held the answers, but it is self-issued.',
   issuer_custody_unproven: 'It says the issuer held the answers, but names no hosted attempt.',
@@ -146,12 +152,12 @@ const CUSTODY: Record<string, string> = {
 }
 
 /**
- * Every rejection reason the result shows, as `[code, sentence]`, worst first:
- * signature, issuer, revoked, suspended, expired, then the rest.
+ * Every rejection reason the result shows, worst first: signature, issuer,
+ * revoked, suspended, expired, then the rest.
  */
-function rejections(r: VerificationResult): Array<[string, string]> {
-  const found: Array<[string, string]> = []
-  const add = (when: boolean, code: string, sentence: string) => { if (when) found.push([code, sentence]) }
+function rejections(r: VerificationResult): Rejection[] {
+  const found: Rejection[] = []
+  const add = (when: boolean, code: string, sentence: string) => { if (when) found.push({ code, sentence }) }
   // An issuer that could not be found means the signature was never checked:
   // report the issuer, not a signature failure that did not happen.
   add(!r.validSignature && r.issuerResolved, 'invalid_signature', 'The signature does not match the issuer’s key.')
@@ -183,8 +189,20 @@ function provenanceLine(p: Provenance): ProvenanceLine {
   }
 }
 
+interface StatusRowInput {
+  label: string
+  /** The credential’s bit is set on this list. */
+  set: boolean
+  setText: string
+  /** The pending-reason prefix for this list: `status` or `suspension`. */
+  purpose: 'status' | 'suspension'
+  reasons: string[]
+  /** A signed list was read, so the status is dated. */
+  dated: boolean
+}
+
 /** One status purpose’s row: revoked or suspended, unknown when its list is missing or unproven. */
-function statusRow(label: string, set: boolean, setText: string, purpose: 'status' | 'suspension', reasons: string[], dated: boolean): CheckRow {
+function statusRow({ label, set, setText, purpose, reasons, dated }: StatusRowInput): CheckRow {
   if (set) return { label, state: 'fail', detail: setText }
   if (reasons.includes(`${purpose}_list_missing`)) return { label, state: 'unknown', detail: 'No list from its issuer was supplied.' }
   if (reasons.includes(`${purpose}_list_unavailable`)) return { label, state: 'unknown', detail: 'The list supplied is not provably the issuer’s.' }
@@ -209,8 +227,8 @@ function checks(r: VerificationResult, reasons: string[]): CheckRow[] {
     r.expired
       ? { label: 'Expiry', state: 'fail', detail: 'Expired.' }
       : { label: 'Expiry', state: 'pass', detail: 'Not expired.' },
-    statusRow('Revocation', r.revoked, 'Revoked by its issuer.', 'status', reasons, dated),
-    statusRow('Suspension', r.suspended, 'Suspended by its issuer.', 'suspension', reasons, dated),
+    statusRow({ label: 'Revocation', set: r.revoked, setText: 'Revoked by its issuer.', purpose: 'status', reasons, dated }),
+    statusRow({ label: 'Suspension', set: r.suspended, setText: 'Suspended by its issuer.', purpose: 'suspension', reasons, dated }),
   ]
   if (!r.statusValid) rows.push({ label: 'Status reference', state: 'fail', detail: 'Malformed, or outside the list.' })
   if (r.superseded) rows.push({ label: 'Replaced', state: 'fail', detail: 'A newer credential replaces it.' })
@@ -225,7 +243,7 @@ function checks(r: VerificationResult, reasons: string[]): CheckRow[] {
   return rows
 }
 
-function details(o: CredentialOutcome, rejected: Array<[string, string]>): VerdictDetails {
+function details(o: CredentialOutcome, rejected: Rejection[]): DetailsView {
   const r = o.result
   const missing = o.pendingReasons.some(x => /_list_missing$/.test(x))
   const notChecked = [
@@ -240,7 +258,7 @@ function details(o: CredentialOutcome, rejected: Array<[string, string]>): Verdi
     credentialId: o.credentialId,
     provenance: r.validSignature && r.issuerResolved ? provenanceLine(o.provenance) : null,
     checks: checks(r, o.pendingReasons),
-    reasonCodes: [...o.pendingReasons, ...(o.decision === 'reject' ? rejected.map(([code]) => code) : [])],
+    reasonCodes: [...o.pendingReasons, ...(o.decision === 'reject' ? rejected.map(r => r.code) : [])],
     statusSource: o.statusValidFrom
       ? `The status was supplied with the credential by whoever shared it. It is the issuer’s status as of ${statusDate(o.statusValidFrom)}.`
       : missing
@@ -275,7 +293,7 @@ export function verdictView(o: CredentialOutcome): VerdictView {
         state: 'not-valid',
         verdict: 'Not valid',
         symbol: '✕',
-        reason: rejected[0]?.[1] ?? 'It fails verification.',
+        reason: rejected[0]?.sentence ?? 'It fails verification.',
         nextStep: null,
         provenance: null,
         status: null,

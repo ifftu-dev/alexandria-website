@@ -4,10 +4,10 @@
  * reason codes, where the status came from, what the page cannot tell and
  * what it did not check. Out of the way unless asked for.
  */
-import type { CheckRow, VerdictDetails } from '~/utils/verdict'
+import type { CheckRow, DetailsView } from '~/utils/verdict'
 
 defineProps<{
-  details: VerdictDetails
+  details: DetailsView
   /** Repeat who stands behind it, for verdicts whose headline leaves it out. */
   showProvenance: boolean
 }>()
