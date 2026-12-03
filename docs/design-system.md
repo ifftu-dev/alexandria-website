@@ -1,7 +1,7 @@
 # Design system
 
 Status: live
-Updated: 2026-12-03
+Updated: 2026-12-04
 
 Type, layout values, pages and components of the marketing site. The code is the reference; this explains the choices behind it.
 
@@ -48,6 +48,7 @@ credentials), which answers a question the reader has not been asked yet.
 | **/cloud** | Alexandria Cloud (proprietary, commercial): interactive console preview, hiring (`#hiring`), learning programs (`#learning-programs`), public programs (`#public-programs`), and the pilot inquiry form (`#pilot`) |
 | **/verify** | A **working** verifier. Paste or drop a credential and it checks the Ed25519 signature in your browser (and may request hosted status lists when present) — no account required |
 | **/trust** | Security and compliance posture, dated |
+| **/plugins** | Index of the app’s built-in plugins. Built from the `plugin-index.json` on the newest app release that has one, falling back to `data/plugin-index.json` (`modules/plugin-index.ts`, `utils/pluginIndex.ts`) |
 | **/privacy** | Plain-language policy. **Not reviewed by a lawyer** |
 | **/blog**, **/blog/[slug]** | Posts from `content/blog/*.md`, inlined at build time |
 | **error.vue** | Root-level error page; fires a `404` goal on 404 responses |
@@ -94,7 +95,7 @@ badly, and WhatsApp declines to fetch previews much beyond 300 KB.
 ### Light and dark, and what that actually means
 
 The generator produces **two sets** — `home.jpg` and `home-light.jpg`, and so on
-for every route with a card (ten today). It is worth being exact about what the pair buys, because
+for every route with a card (eleven today). It is worth being exact about what the pair buys, because
 it is easy to assume more:
 
 > **Open Graph has no mechanism for color scheme.** Slack, LinkedIn, X, iMessage
