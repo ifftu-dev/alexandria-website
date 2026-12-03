@@ -16,9 +16,10 @@
 // below the hero. That is a 0.104 layout shift, measured on a Linux CI runner
 // standing in for exactly that case.
 //
-// Both faces are also `font-display: optional` (main.css), so a font that misses
-// the block period is skipped for that view rather than swapped in late. The
-// preload is what makes "optional" mean "used" on an ordinary connection.
+// Both faces use `font-display: fallback` (main.css), so cached/fast loads
+// paint directly in Newsreader without a flash, while cold loads over a slower
+// connection still upgrade to Newsreader instead of staying stuck on the
+// heavier fallback serif for the rest of the visit.
 import displayUrl from '~/assets/fonts/newsreader-normal.woff2?url'
 import italicUrl from '~/assets/fonts/newsreader-italic.woff2?url'
 

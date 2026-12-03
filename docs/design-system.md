@@ -15,7 +15,7 @@ Three site families, all self-hosted at the Latin subset in `assets/css/main.css
 | Body, UI | Public Sans | 21 KB lighter than the Inter it replaced |
 | Eyebrows, footnotes, code, data values | IBM Plex Mono | The eyebrow is the one place the mono carries meaning: it marks a label so it stops competing with the serif heading under it |
 
-Both site faces have metric-matched local fallbacks (Georgia for Newsreader, with separate roman and italic metrics, and Arial for Public Sans) so the swap does not reflow. Newsreader uses `font-display: optional` and `app.vue` preloads both normal and italic faces so the hero H1 does not re-wrap on platforms without Georgia.
+Both site faces have metric-matched local fallbacks (Georgia on macOS/Windows, Liberation/Noto/DejaVu Serif on Linux and Android for Newsreader, with separate roman and italic metrics; Arial for Public Sans) so the swap does not reflow. Newsreader uses `font-display: fallback` and `app.vue` preloads both normal and italic faces so fast loads paint directly without a flash while cold network loads still upgrade cleanly instead of sticking on a heavier fallback serif.
 
 ### The design values live in one place
 

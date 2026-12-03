@@ -241,7 +241,7 @@ function choosePilot(audience: 'employer' | 'institution' | 'partner') {
 
 <style scoped>
 .page-cloud section { content-visibility: visible; contain-intrinsic-size: none; }
-.cloud-hero h1 { max-width: 14ch; }
+.cloud-hero h1 { max-width: 7.93em; }
 .cloud-prenote { margin: 20px 0 0; color: rgb(255 255 255 / 0.7); font-size: 12.5px; }
 .cloud-shelf { position: relative; z-index: 2; margin-top: clamp(-72px, -6vw, -46px); }
 .cloud-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 13px 2px 0; color: rgb(var(--color-muted-foreground)); font-size: 12px; line-height: 1.5; }

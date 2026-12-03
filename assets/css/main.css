@@ -40,11 +40,12 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
-/* Georgia is the metric reference here rather than Arial: the headings are the
-   largest type on the page, so an unmatched swap moves the most pixels. */
+/* Georgia is the metric reference on macOS/Windows; Linux and Android carry
+   Liberation Serif, Noto Serif or DejaVu Serif instead, so list them here so
+   the vertical and advance overrides still apply where Georgia is absent. */
 @font-face {
   font-family: 'Newsreader Fallback';
-  src: local('Georgia');
+  src: local('Georgia'), local('Liberation Serif'), local('Noto Serif'), local('Times New Roman'), local('DejaVu Serif');
   size-adjust: 96%;
   ascent-override: 96%;
   descent-override: 26%;
@@ -64,36 +65,37 @@
 @font-face {
   font-family: 'Newsreader Fallback';
   font-style: italic;
-  src: local('Georgia Italic'), local('Georgia-Italic'), local('Georgia');
+  src: local('Georgia Italic'), local('Georgia-Italic'), local('Georgia'), local('Liberation Serif Italic'), local('Liberation Serif'), local('Noto Serif Italic'), local('Noto Serif'), local('Times New Roman Italic'), local('DejaVu Serif Italic'), local('DejaVu Serif');
   size-adjust: 80.3%;
   ascent-override: 96%;
   descent-override: 26%;
   line-gap-override: 0%;
 }
 
-/* `optional`, not `swap`, on both Newsreader faces. They are preloaded (see
-   app.vue), so on any ordinary connection they arrive inside the block period
-   and paint first time. When they do not, the page keeps the fallback rather
-   than swapping late, and a late swap is what re-wraps the hero h1 and moves
-   everything below it. The Georgia-based fallbacks above only match metrics
-   where Georgia exists; Linux and Android have no Georgia, so on those the swap
-   still cost ~0.09–0.10 CLS on a CI runner, right at the 0.1 budget. */
+/* `fallback`, not `optional`, on both Newsreader faces. With `optional`, a cold
+   first visit whose preloaded font takes more than ~100ms over the network
+   permanently keeps Georgia (weight 400 — visibly heavier than Newsreader 300)
+   for the entire page view until reload. `fallback` keeps the same ~100ms
+   block period (zero flash on fast/cached loads) while still upgrading cleanly
+   to Newsreader within a ~3s swap window. Combined with metric-matched
+   cross-platform fallbacks above and font-independent `em` max-widths on hero
+   headings, swapping does not re-wrap the hero. */
 @font-face {
   font-family: 'Newsreader Variable';
   font-style: normal;
-  font-display: optional;
+  font-display: fallback;
   font-weight: 200 800;
   src: url('../fonts/newsreader-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
-/* Italic is a separate 63 KB file for a handful of words — the hero emphasis and
-   the pull quote. It is never the LCP, but it ends the hero h1, so it takes
-   `optional` for the same reason as the roman face above. */
+/* Italic is a separate 18 KB subset for the hero emphasis and pull quote. It
+   ends the hero h1, so it takes `fallback` for the same reason as the roman
+   face above. */
 @font-face {
   font-family: 'Newsreader Variable';
   font-style: italic;
-  font-display: optional;
+  font-display: fallback;
   font-weight: 200 800;
   src: url('../fonts/newsreader-italic.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
@@ -601,11 +603,10 @@ svg { flex-shrink: 0; }
 
 /* Hero B — centred copy, window straddling the fold */
 .hero-centered { text-align: center; padding-bottom: clamp(118px, 17vw, 190px); }
-/* `ch` measures the digit zero, and Newsreader's is narrower than the sans this
-   cap was originally tuned against. 20ch dropped every hero a line when the
-   headings became serif. Past it the measure only gets longer without setting
-   any more type. */
-.hero-centered h1 { max-width: 20ch; margin: 0 auto; }
+/* Measured in `em` (matching Newsreader's 20ch = 11.33em) rather than `ch`:
+   `ch` tracks the active font's zero glyph, so swapping from a system serif
+   to Newsreader resized the h1 box and re-wrapped the heading. */
+.hero-centered h1 { max-width: 11.33em; margin: 0 auto; }
 .hero-centered .hero-lede { max-width: 50ch; margin-left: auto; margin-right: auto; margin-top: 24px; }
 .hero-centered .hero-cta { justify-content: center; }
 
@@ -627,7 +628,7 @@ svg { flex-shrink: 0; }
 /* Split hero (audience pages) */
 .hero-split { display: grid; gap: 38px; align-items: center; padding-bottom: clamp(60px, 8vw, 86px); }
 @media (min-width: 980px) { .hero-split { grid-template-columns: 0.92fr 1.08fr; } }
-.hero-split h1 { max-width: 15ch; }
+.hero-split h1 { max-width: 8.5em; }
 .hero-split .hero-lede { max-width: 46ch; }
 
 .notice {
@@ -1627,7 +1628,7 @@ svg { flex-shrink: 0; }
 /* ─── CTA band ─────────────────────────────────────────── */
 .cta { position: relative; overflow: hidden; color: #fff; padding: clamp(56px, 7vw, 84px) 0; text-align: center; }
 .cta-inner { position: relative; z-index: 2; }
-.cta h2 { font-family: var(--font-display); font-size: clamp(30px, 4vw, 48px); line-height: 1.1; letter-spacing: -0.015em; margin: 0 auto; max-width: 18ch; font-weight: 300; text-wrap: balance; }
+.cta h2 { font-family: var(--font-display); font-size: clamp(30px, 4vw, 48px); line-height: 1.1; letter-spacing: -0.015em; margin: 0 auto; max-width: 10.2em; font-weight: 300; text-wrap: balance; }
 .cta p { margin: 16px auto 0; max-width: 52ch; font-size: 16.5px; color: rgb(255 255 255 / 0.85); }
 .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 28px; }
 @media (max-width: 460px) { .cta-row .btn, .cta-row .btn-ghost { width: 100%; justify-content: center; } }
