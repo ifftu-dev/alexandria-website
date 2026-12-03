@@ -13,16 +13,20 @@
  *    shown; the attention border shows on the adjudication count instead.
  *  - Recently changed lists the same six runs as Today, all named, so the
  *    "Unnamed candidate" fallback is not shown.
- *  - Tool cards and run rows navigate in the console, so they are inert here.
- *    Their hover styles are left out with them.
+ *  - The Assessments and Bulk verification cards and "All runs →" open those
+ *    screens, as their links do in the console. The other cards and the run
+ *    rows lead to screens the preview does not have, so they are inert, and
+ *    keep no hover style.
  *  - American spelling ("organization", "Randomized").
  */
 const COUNTS = { awaiting: 4, toReview: 4 }
 const CHAIN = { intact: true, events: 17 }
 
-const TOOLS = [
-  { icon: 'runs', title: 'Assessments', detail: 'Invitations, recordings, scores, retention, and credentials.' },
-  { icon: 'audit', title: 'Bulk verification', detail: 'Verify credentials in batches and follow background progress.' },
+const go = inject<(screen: 'runs' | 'verify') => void>('cloud-console-go', () => {})
+
+const TOOLS: { icon: string, title: string, detail: string, screen?: 'runs' | 'verify' }[] = [
+  { icon: 'runs', title: 'Assessments', detail: 'Invitations, recordings, scores, retention, and credentials.', screen: 'runs' },
+  { icon: 'audit', title: 'Bulk verification', detail: 'Verify credentials in batches and follow background progress.', screen: 'verify' },
   { icon: 'reviews', title: 'Access', detail: 'Ask people for access to the specific skills a role needs.' },
   { icon: 'reviews', title: 'Validity pilot', detail: 'Randomized screening arms, blind practical scoring, de-identified export.' },
   { icon: 'chain', title: 'Integrations', detail: 'Connect a webhook, control delivery, and investigate failures.' },
@@ -88,18 +92,26 @@ onBeforeUnmount(() => clearTimeout(timer))
     <section>
       <div class="cc-section-head"><div><h2>Operational tools</h2><p class="cc-sub">Work grouped by the outcome you are trying to produce.</p></div></div>
       <div class="cc-tool-grid">
-        <div v-for="t in TOOLS" :key="t.title" class="cc-card cc-tool-card">
+        <component
+          :is="t.screen ? 'button' : 'div'"
+          v-for="t in TOOLS"
+          :key="t.title"
+          :type="t.screen ? 'button' : undefined"
+          class="cc-card cc-tool-card"
+          :class="{ 'cc-tool-link': t.screen }"
+          @click="t.screen && go(t.screen)"
+        >
           <span class="cc-tool-icon"><CloudConsoleIcon :name="t.icon" /></span>
           <span><strong>{{ t.title }}</strong><small>{{ t.detail }}</small></span>
           <span aria-hidden="true">→</span>
-        </div>
+        </component>
       </div>
     </section>
 
     <section>
       <div class="cc-section-head">
         <div><h2>Recently changed</h2><p class="cc-sub">The latest assessment records to move state.</p></div>
-        <span class="cc-text-link">All runs →</span>
+        <button class="cc-text-link cc-all-runs" type="button" @click="go('runs')">All runs →</button>
       </div>
       <div class="cc-activity-list cc-card">
         <div v-for="run in RECENT" :key="`${run.name}-${run.role}`" class="cc-activity-row">
@@ -140,6 +152,11 @@ onBeforeUnmount(() => clearTimeout(timer))
 .cc-tool-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.9rem; padding: 1.05rem 1.1rem; }
 .cc-tool-card strong, .cc-tool-card small { display: block; }
 .cc-tool-card small { margin-top: 0.2rem; color: var(--cc-muted-fg); font-size: 0.75rem; }
+/* A card that opens a screen: a link in the console, a button here. */
+.cc-tool-link { width: 100%; color: var(--cc-fg); font-weight: inherit; text-align: left; transition: border-color 120ms ease, transform 120ms ease; }
+.cc-tool-link:hover { border-color: color-mix(in srgb, var(--cc-primary) 35%, var(--cc-border)); transform: translateY(-1px); }
+.cc-tool-link:focus-visible, .cc-all-runs:focus-visible { outline: 2px solid var(--cc-primary); outline-offset: 3px; }
+.cc-all-runs { padding: 0; border: 0; background: none; color: var(--cc-primary); }
 
 /* styles.css: activity list */
 .cc-activity-list { overflow: hidden; }

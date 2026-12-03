@@ -10,7 +10,8 @@
  * so the replica follows the site's theme the way the app replica does.
  *
  * Every sidebar destination is a screen in components/cloud-console/, rebuilt
- * from the matching console view. Their data is invented and chosen so each
+ * from the matching console view, and so is Operations → Verify credentials,
+ * reached from its section tab or the Bulk verification card. Their data is invented and chosen so each
  * screen shows every state it can be in (every run status, pending and decided
  * reviews, and so on), which no single real organization would at once.
  *
@@ -38,10 +39,11 @@
  */
 import {
   CloudConsoleGovernance, CloudConsoleHiring, CloudConsoleOperations, CloudConsolePeople,
-  CloudConsoleReviews, CloudConsoleRuns, CloudConsoleTalent, CloudConsoleToday,
+  CloudConsoleReviews, CloudConsoleRuns, CloudConsoleTalent, CloudConsoleToday, CloudConsoleVerify,
 } from '#components'
 
-type Screen = 'hiring' | 'today' | 'talent' | 'runs' | 'reviews' | 'people' | 'governance' | 'operations'
+type Screen = 'hiring' | 'today' | 'talent' | 'runs' | 'reviews' | 'people' | 'governance' | 'operations' | 'verify'
+type Group = 'hiring' | 'governance' | 'operations'
 
 const SCREENS = {
   hiring: CloudConsoleHiring,
@@ -52,6 +54,7 @@ const SCREENS = {
   people: CloudConsolePeople,
   governance: CloudConsoleGovernance,
   operations: CloudConsoleOperations,
+  verify: CloudConsoleVerify,
 } satisfies Record<Screen, unknown>
 
 /** App.vue's NAV, in its order. */
@@ -66,12 +69,24 @@ const NAV: { screen: Screen, icon: string, label: string, badge?: number }[] = [
   { screen: 'operations', icon: 'overview', label: 'Operations' },
 ]
 
-/** App.vue's section groups: the tab bar over a group's home screen. */
-const SECTIONS: Partial<Record<Screen, { label: string, tabs: string[] }>> = {
-  hiring: { label: 'Hiring', tabs: ['Overview', 'Role requirements', 'Compare evidence', 'Access', 'Interviews and offers'] },
-  governance: { label: 'Governance', tabs: ['Overview', 'Audit chain', 'Organization settings', 'Assistant access'] },
-  operations: { label: 'Operations', tabs: ['Overview', 'Verify credentials', 'Programs', 'Cohorts', 'Plan and usage', 'Validity pilot', 'Integrations'] },
+/**
+ * App.vue's section groups: the tab bar over every screen in a group. A tab
+ * with a screen here opens it; the rest are labels.
+ */
+const SECTIONS: Record<Group, { label: string, tabs: { label: string, screen?: Screen }[] }> = {
+  hiring: { label: 'Hiring', tabs: [{ label: 'Overview', screen: 'hiring' }, { label: 'Role requirements' }, { label: 'Compare evidence' }, { label: 'Access' }, { label: 'Interviews and offers' }] },
+  governance: { label: 'Governance', tabs: [{ label: 'Overview', screen: 'governance' }, { label: 'Audit chain' }, { label: 'Organization settings' }, { label: 'Assistant access' }] },
+  operations: {
+    label: 'Operations',
+    tabs: [
+      { label: 'Overview', screen: 'operations' }, { label: 'Verify credentials', screen: 'verify' }, { label: 'Programs' }, { label: 'Cohorts' },
+      { label: 'Plan and usage' }, { label: 'Validity pilot' }, { label: 'Integrations' }, { label: 'Record store' },
+    ],
+  },
 }
+
+/** The group a screen belongs to, which also decides the sidebar item lit for it. */
+const GROUP_OF: Partial<Record<Screen, Group>> = { hiring: 'hiring', governance: 'governance', operations: 'operations', verify: 'operations' }
 
 const screen = ref<Screen>('hiring')
 /** Fullscreen dialog open: the only mode in which the console scrolls. */
@@ -83,7 +98,12 @@ const dialog = ref<HTMLElement | null>(null)
 const closeBtn = ref<HTMLButtonElement | null>(null)
 const openBtn = ref<HTMLButtonElement | null>(null)
 let observer: ResizeObserver | undefined
-const section = computed(() => SECTIONS[screen.value])
+const section = computed(() => {
+  const group = GROUP_OF[screen.value]
+  return group ? SECTIONS[group] : undefined
+})
+/** The sidebar item for the screen on show: a group's screens light its home. */
+const navScreen = computed<Screen>(() => GROUP_OF[screen.value] ?? screen.value)
 const navOpen = ref(false)
 const note = ref('')
 const body = ref<HTMLElement | null>(null)
@@ -96,6 +116,9 @@ function go(next: Screen) {
   screen.value = next
   body.value?.scrollTo({ top: 0 })
 }
+
+// Screens open each other as the console's links do (a tool card, "All runs →").
+provide('cloud-console-go', go)
 
 function say(message: string) {
   note.value = message
@@ -216,8 +239,8 @@ onBeforeUnmount(() => {
                     v-for="item in NAV"
                     :key="item.screen"
                     type="button"
-                    :class="{ active: item.screen === screen }"
-                    :aria-current="item.screen === screen ? 'page' : undefined"
+                    :class="{ active: item.screen === navScreen }"
+                    :aria-current="item.screen === navScreen ? 'page' : undefined"
                     @click="go(item.screen)"
                   >
                     <CloudConsoleIcon :name="item.icon" />
@@ -245,7 +268,19 @@ onBeforeUnmount(() => {
               <div ref="body" class="cc-content">
                 <nav v-if="section" class="cc-section-nav" :aria-label="`${section.label} sections`">
                   <span class="cc-section-label">{{ section.label }}</span>
-                  <span v-for="(label, i) in section.tabs" :key="label" class="cc-section-link" :class="{ active: i === 0 }">{{ label }}</span>
+                  <template v-for="tab in section.tabs" :key="tab.label">
+                    <button
+                      v-if="tab.screen"
+                      type="button"
+                      class="cc-section-link"
+                      :class="{ active: tab.screen === screen }"
+                      :aria-current="tab.screen === screen ? 'page' : undefined"
+                      @click="go(tab.screen)"
+                    >
+                      {{ tab.label }}
+                    </button>
+                    <span v-else class="cc-section-link">{{ tab.label }}</span>
+                  </template>
                 </nav>
                 <component :is="SCREENS[screen]" />
               </div>
@@ -429,6 +464,10 @@ button.cc-icon-btn:hover { color: var(--cc-fg); }
 .cc-section-label { flex: none; margin-right: 0.5rem; color: var(--cc-muted-fg); font-size: 0.7rem; }
 .cc-section-link { flex: none; padding: 0.45rem 0.65rem; border-radius: var(--cc-r); color: var(--cc-muted-fg); font-size: 0.76rem; }
 .cc-section-link.active { background: var(--cc-accent-wash); color: var(--cc-primary); font-weight: 600; }
+button.cc-section-link { border: 0; background: none; color: var(--cc-muted-fg); font-size: 0.76rem; line-height: inherit; }
+button.cc-section-link:hover:not(.active) { background: var(--cc-well); color: var(--cc-fg); }
+button.cc-section-link.active { background: var(--cc-accent-wash); color: var(--cc-primary); }
+button.cc-section-link:focus-visible { outline: 2px solid var(--cc-primary); outline-offset: 3px; }
 .cc-main { width: 100%; max-width: 100rem; margin-inline: auto; padding: 2.5rem 2rem 5rem; }
 .cc-section-nav + .cc-main { padding-top: 1.5rem; }
 

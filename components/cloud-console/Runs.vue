@@ -1,13 +1,18 @@
 <script setup lang="ts">
 /**
  * The console's Assessments screen (web/src/views/RunsView.vue), with its
- * StatusPill and EmptyState. Styles shared across screens live in
+ * StatusPill, IntegrityPill and EmptyState. Styles shared across screens live in
  * CloudConsolePreview.vue; the table, segmented control, search box and note
  * are the console's global styles.css rules, scoped here.
  *
  * Twenty runs cover every row the view can draw: recorded, recorded and
- * flagged, awaiting (`invited`), and expired, with and without a composite,
- * credential and erasure date. Filters and search work over them.
+ * flagged, awaiting (`invited`), in progress and expired, with and without a
+ * composite, credential and erasure date. The Integrity column shows every
+ * provenance `integrityProvenance` gives (lib/verification.ts): verified by
+ * the device platform, a paired phone present, and self-reported with each of
+ * its three explanations, plus "—" for a run with no verified assurance level
+ * (one from an older app, or not yet recorded). Filters and search work over
+ * them.
  *
  * Deliberate differences from the console:
  *  - Opening a run navigates in the console, so the name and the arrow are
@@ -18,6 +23,8 @@
  *    not cover, so it draws as the browser's default field. That look is
  *    reproduced from the console's own rendering in Chrome.
  *  - "candidate's" takes a curly apostrophe (house style).
+ *  - The Integrity pill's explanation is its native tooltip, as in the
+ *    console; the preview does not restyle it.
  */
 type Filter = 'all' | 'flagged' | 'awaiting' | 'recorded'
 
@@ -26,34 +33,38 @@ interface RunRow {
   name: string
   did: string
   role: string
-  status: 'recorded' | 'invited' | 'expired'
+  status: 'recorded' | 'invited' | 'in_progress' | 'expired'
   flagged: boolean
+  /** The level the service verified, null on a run with no recorded result or from an older app. */
+  assurance: 'device_attested' | 'companion_attested' | 'local' | null
+  /** What the device evidence was, for a self-reported result. */
+  attestation?: 'verified_session_bound' | 'unverifiable'
   credential: boolean
   composite: number | null
   eraseAfter: string | null
 }
 
 const ROWS: RunRow[] = [
-  { id: 'r01', name: 'Niaj Nasser', did: 'did:key:z6Mk8MeqoE72BVbJYzfXsv5zDCz4P25gvoj4cVCt4o92NVga', role: 'Frontend engineer', status: 'recorded', flagged: false, credential: true, composite: 0.76, eraseAfter: 'May 4, 2027' },
-  { id: 'r02', name: 'Bob Barker', did: 'did:key:z6Mk8956Dxki1yijspqk3L9fPJnKsZCTaRJqbMibQaE6R8FG', role: 'Site reliability engineer', status: 'recorded', flagged: false, credential: true, composite: 0.86, eraseAfter: 'May 1, 2027' },
-  { id: 'r03', name: 'Olivia Osei', did: 'did:key:z6MkBHj8MNdvCzbXTJT5mC7rccwFUPdgECc1HnmSNWFHu6wt', role: 'Backend engineer', status: 'recorded', flagged: false, credential: true, composite: 0.94, eraseAfter: 'April 29, 2027' },
-  { id: 'r04', name: 'Frank Foster', did: 'did:key:z6MkATed7YXsPzqHb4sgTBpHDTmN1R7zHabuiyFEVPnWq83K', role: 'Backend engineer', status: 'recorded', flagged: true, credential: true, composite: 0.45, eraseAfter: 'April 28, 2027' },
-  { id: 'r05', name: 'Victor Vargas', did: 'did:key:z6Mk7vi3HyRx2WwnWvPatTLkusBFL38fpEZHBbevuFg7vsKA', role: 'QA engineer', status: 'invited', flagged: false, credential: false, composite: null, eraseAfter: null },
-  { id: 'r06', name: 'Ivan Ivanov', did: 'did:key:z6MkLsX7CkeyANpLKh7qMGcUZwTy5aeAcma3tUSpkAuKESTC', role: 'Frontend engineer', status: 'invited', flagged: false, credential: false, composite: null, eraseAfter: null },
-  { id: 'r07', name: 'Rafael Duarte', did: 'did:key:z6Mk6D4mma1QpSBDAbaKf8r7z9F6hSg2417V4zK9DKUWyibA', role: 'Product designer', status: 'invited', flagged: false, credential: false, composite: null, eraseAfter: null },
-  { id: 'r08', name: 'Leila Haddad', did: 'did:key:z6MkHokV6jk47KDGdZrYrW8eWXmzcgtKvVsxwsY3h5c3x1rq', role: 'Data analyst', status: 'recorded', flagged: true, credential: true, composite: 0.47, eraseAfter: 'April 22, 2027' },
-  { id: 'r09', name: 'Mei Zhou', did: 'did:key:z6Mk3S7W3LDRnnvNpYW8aX6G1AKJXzXauwwZk69Uwe2Cknjn', role: 'Data analyst', status: 'invited', flagged: false, credential: false, composite: null, eraseAfter: null },
-  { id: 'r10', name: 'Amara Okafor', did: 'did:key:z6MkQ3DfhScEH1sw6PLmt7D7gKWyFgzxegaqeYnW7Hzszf9f', role: 'Data analyst', status: 'recorded', flagged: false, credential: true, composite: 0.78, eraseAfter: 'April 16, 2027' },
-  { id: 'r11', name: 'Daniel Mensah', did: 'did:key:z6MkGzdCxXBk33Mgo8acYAVN9fJ97qWrswCxCTJb66SAxfg4', role: 'Frontend engineer', status: 'recorded', flagged: true, credential: true, composite: 0.41, eraseAfter: 'April 12, 2027' },
-  { id: 'r12', name: 'Priya Raman', did: 'did:key:z6MkbTC8e4crfZ8E6712Z7T3u9L7zk1SqBCvyUkcqfgMn9Ny', role: 'Site reliability engineer', status: 'recorded', flagged: false, credential: true, composite: 0.9, eraseAfter: 'April 9, 2027' },
-  { id: 'r13', name: 'Ingrid Solberg', did: 'did:key:z6MkvHAKZhPftcsgU8uQK8HkubenGtYQ1FWNgwJ2P1H49jAA', role: 'Site reliability engineer', status: 'recorded', flagged: true, credential: true, composite: 0.52, eraseAfter: 'April 5, 2027' },
-  { id: 'r14', name: 'Yusuf Demir', did: 'did:key:z6MkbAdyvjNchfgj232PGxHvtNfCKuiZdXPHMz3Qm2vjjQ5c', role: 'Product designer', status: 'expired', flagged: false, credential: false, composite: null, eraseAfter: null },
-  { id: 'r15', name: 'Mateo Rossi', did: 'did:key:z6MkT8V9GqvJAD4ibgLY3VZM1jQ9PVKALNjsfTKw7AmZg1Ef', role: 'Data analyst', status: 'recorded', flagged: false, credential: true, composite: 0.91, eraseAfter: 'April 1, 2027' },
-  { id: 'r16', name: 'Tomás Herrera', did: 'did:key:z6MkJncpFWLvogwNdS4A3QjfJvnoFPbd1kRHZJ83KRPA7V8K', role: 'Data analyst', status: 'recorded', flagged: true, credential: true, composite: 0.48, eraseAfter: 'March 30, 2027' },
-  { id: 'r17', name: 'Hana Kobayashi', did: 'did:key:z6MkPPQgQFixmCYQrdo2C47TennNWVc4C49kUogWF3mGMCUP', role: 'Product designer', status: 'recorded', flagged: true, credential: true, composite: 0.34, eraseAfter: 'March 24, 2027' },
-  { id: 'r18', name: 'Daniel Mensah', did: 'did:key:z6MkGzdCxXBk33Mgo8acYAVN9fJ97qWrswCxCTJb66SAxfg4', role: 'Frontend engineer', status: 'expired', flagged: false, credential: false, composite: null, eraseAfter: null },
-  { id: 'r19', name: 'Kenji Watanabe', did: 'did:key:z6MkvbxCx8ppZrjDPpePwd9BfTBoJ7oh6LJtFJ66AgjPcsVo', role: 'Product designer', status: 'recorded', flagged: false, credential: true, composite: 0.89, eraseAfter: 'March 19, 2027' },
-  { id: 'r20', name: 'Sofia Lindqvist', did: 'did:key:z6Mk944K3vuCFLntd5QmYCDworruAHjM2qncWmhqhF5BivP8', role: 'QA engineer', status: 'recorded', flagged: false, credential: true, composite: 0.84, eraseAfter: 'March 17, 2027' },
+  { id: 'r01', name: 'Niaj Nasser', did: 'did:key:z6Mk8MeqoE72BVbJYzfXsv5zDCz4P25gvoj4cVCt4o92NVga', role: 'Frontend engineer', status: 'recorded', flagged: false, assurance: 'device_attested', credential: true, composite: 0.76, eraseAfter: 'May 4, 2027' },
+  { id: 'r02', name: 'Bob Barker', did: 'did:key:z6Mk8956Dxki1yijspqk3L9fPJnKsZCTaRJqbMibQaE6R8FG', role: 'Site reliability engineer', status: 'recorded', flagged: false, assurance: 'device_attested', credential: true, composite: 0.86, eraseAfter: 'May 1, 2027' },
+  { id: 'r03', name: 'Olivia Osei', did: 'did:key:z6MkBHj8MNdvCzbXTJT5mC7rccwFUPdgECc1HnmSNWFHu6wt', role: 'Backend engineer', status: 'recorded', flagged: false, assurance: 'companion_attested', credential: true, composite: 0.94, eraseAfter: 'April 29, 2027' },
+  { id: 'r04', name: 'Frank Foster', did: 'did:key:z6MkATed7YXsPzqHb4sgTBpHDTmN1R7zHabuiyFEVPnWq83K', role: 'Backend engineer', status: 'recorded', flagged: true, assurance: 'local', credential: true, composite: 0.45, eraseAfter: 'April 28, 2027' },
+  { id: 'r05', name: 'Victor Vargas', did: 'did:key:z6Mk7vi3HyRx2WwnWvPatTLkusBFL38fpEZHBbevuFg7vsKA', role: 'QA engineer', status: 'invited', flagged: false, assurance: null, credential: false, composite: null, eraseAfter: null },
+  { id: 'r06', name: 'Ivan Ivanov', did: 'did:key:z6MkLsX7CkeyANpLKh7qMGcUZwTy5aeAcma3tUSpkAuKESTC', role: 'Frontend engineer', status: 'invited', flagged: false, assurance: null, credential: false, composite: null, eraseAfter: null },
+  { id: 'r07', name: 'Rafael Duarte', did: 'did:key:z6Mk6D4mma1QpSBDAbaKf8r7z9F6hSg2417V4zK9DKUWyibA', role: 'Product designer', status: 'invited', flagged: false, assurance: null, credential: false, composite: null, eraseAfter: null },
+  { id: 'r08', name: 'Leila Haddad', did: 'did:key:z6MkHokV6jk47KDGdZrYrW8eWXmzcgtKvVsxwsY3h5c3x1rq', role: 'Data analyst', status: 'recorded', flagged: true, assurance: 'local', attestation: 'verified_session_bound', credential: true, composite: 0.47, eraseAfter: 'April 22, 2027' },
+  { id: 'r09', name: 'Mei Zhou', did: 'did:key:z6Mk3S7W3LDRnnvNpYW8aX6G1AKJXzXauwwZk69Uwe2Cknjn', role: 'Data analyst', status: 'invited', flagged: false, assurance: null, credential: false, composite: null, eraseAfter: null },
+  { id: 'r10', name: 'Amara Okafor', did: 'did:key:z6MkQ3DfhScEH1sw6PLmt7D7gKWyFgzxegaqeYnW7Hzszf9f', role: 'Data analyst', status: 'recorded', flagged: false, assurance: 'device_attested', credential: true, composite: 0.78, eraseAfter: 'April 16, 2027' },
+  { id: 'r11', name: 'Daniel Mensah', did: 'did:key:z6MkGzdCxXBk33Mgo8acYAVN9fJ97qWrswCxCTJb66SAxfg4', role: 'Frontend engineer', status: 'recorded', flagged: true, assurance: 'local', attestation: 'unverifiable', credential: true, composite: 0.41, eraseAfter: 'April 12, 2027' },
+  { id: 'r12', name: 'Priya Raman', did: 'did:key:z6MkbTC8e4crfZ8E6712Z7T3u9L7zk1SqBCvyUkcqfgMn9Ny', role: 'Site reliability engineer', status: 'recorded', flagged: false, assurance: 'device_attested', credential: true, composite: 0.9, eraseAfter: 'April 9, 2027' },
+  { id: 'r13', name: 'Ingrid Solberg', did: 'did:key:z6MkvHAKZhPftcsgU8uQK8HkubenGtYQ1FWNgwJ2P1H49jAA', role: 'Site reliability engineer', status: 'recorded', flagged: true, assurance: 'companion_attested', credential: true, composite: 0.52, eraseAfter: 'April 5, 2027' },
+  { id: 'r14', name: 'Yusuf Demir', did: 'did:key:z6MkbAdyvjNchfgj232PGxHvtNfCKuiZdXPHMz3Qm2vjjQ5c', role: 'Product designer', status: 'expired', flagged: false, assurance: null, credential: false, composite: null, eraseAfter: null },
+  { id: 'r15', name: 'Mateo Rossi', did: 'did:key:z6MkT8V9GqvJAD4ibgLY3VZM1jQ9PVKALNjsfTKw7AmZg1Ef', role: 'Data analyst', status: 'recorded', flagged: false, assurance: null, credential: true, composite: 0.91, eraseAfter: 'April 1, 2027' },
+  { id: 'r16', name: 'Tomás Herrera', did: 'did:key:z6MkJncpFWLvogwNdS4A3QjfJvnoFPbd1kRHZJ83KRPA7V8K', role: 'Data analyst', status: 'recorded', flagged: true, assurance: 'local', credential: true, composite: 0.48, eraseAfter: 'March 30, 2027' },
+  { id: 'r17', name: 'Hana Kobayashi', did: 'did:key:z6MkPPQgQFixmCYQrdo2C47TennNWVc4C49kUogWF3mGMCUP', role: 'Product designer', status: 'recorded', flagged: true, assurance: 'local', attestation: 'verified_session_bound', credential: true, composite: 0.34, eraseAfter: 'March 24, 2027' },
+  { id: 'r18', name: 'Daniel Mensah', did: 'did:key:z6MkGzdCxXBk33Mgo8acYAVN9fJ97qWrswCxCTJb66SAxfg4', role: 'Frontend engineer', status: 'in_progress', flagged: false, assurance: null, credential: false, composite: null, eraseAfter: null },
+  { id: 'r19', name: 'Kenji Watanabe', did: 'did:key:z6MkvbxCx8ppZrjDPpePwd9BfTBoJ7oh6LJtFJ66AgjPcsVo', role: 'Product designer', status: 'recorded', flagged: false, assurance: 'device_attested', credential: true, composite: 0.89, eraseAfter: 'March 19, 2027' },
+  { id: 'r20', name: 'Sofia Lindqvist', did: 'did:key:z6Mk944K3vuCFLntd5QmYCDworruAHjM2qncWmhqhF5BivP8', role: 'QA engineer', status: 'recorded', flagged: false, assurance: 'companion_attested', credential: true, composite: 0.84, eraseAfter: 'March 17, 2027' },
 ]
 
 const FILTERS = [
@@ -95,11 +106,30 @@ function shortDid(did: string, keep = 14) {
 /** format.ts `statusLabel` / `statusTone`: flagged wins, `invited` reads "awaiting". */
 function statusLabel(r: RunRow) {
   if (r.flagged) return 'flagged'
-  return r.status === 'invited' ? 'awaiting' : r.status
+  if (r.status === 'invited') return 'awaiting'
+  if (r.status === 'in_progress') return 'in progress'
+  return r.status
 }
 function statusTone(r: RunRow) {
   if (r.flagged) return 'flag'
   return r.status === 'recorded' ? 'ok' : 'wait'
+}
+
+/** verification.ts `integrityProvenance`: who vouched for the result, if anyone did. */
+function integrity(r: RunRow) {
+  if (!r.assurance) return null
+  if (r.assurance === 'device_attested') {
+    return { label: 'Verified', verified: true, detail: 'The candidate’s device platform vouched for this result.' }
+  }
+  if (r.assurance === 'companion_attested') {
+    return { label: 'Phone present', verified: false, detail: 'A paired phone was present and attested; nothing is verified about the desktop the result came from.' }
+  }
+  const detail = r.attestation === 'verified_session_bound'
+    ? 'The device was attested for the session, not for this result.'
+    : r.attestation === 'unverifiable'
+      ? 'Carries device evidence this service cannot check.'
+      : 'No device evidence: the result is the candidate’s own report.'
+  return { label: 'Self-reported', verified: false, detail }
 }
 </script>
 
@@ -149,6 +179,7 @@ function statusTone(r: RunRow) {
               <th>Candidate</th>
               <th>Role</th>
               <th>Status</th>
+              <th>Integrity</th>
               <th class="right">Composite</th>
               <th>Credential</th>
               <th class="right">Erase after</th>
@@ -163,6 +194,10 @@ function statusTone(r: RunRow) {
               </td>
               <td class="cc-muted">{{ r.role }}</td>
               <td><span class="cc-pill" :class="statusTone(r)">{{ statusLabel(r) }}</span></td>
+              <td>
+                <span v-if="integrity(r)" class="cc-pill" :class="integrity(r)!.verified ? 'ok' : 'wait'" :title="integrity(r)!.detail">{{ integrity(r)!.label }}</span>
+                <span v-else class="cc-absent">—</span>
+              </td>
               <td class="right cc-num">{{ r.composite?.toFixed(2) ?? '—' }}</td>
               <td>
                 <span v-if="r.credential" class="cc-muted">received</span>
