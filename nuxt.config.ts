@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { NuxtPage } from 'nuxt/schema'
 import { SITE_ORIGIN, VERIFIER_PUBLIC_DIR, VERIFY_PATH, siteTarget, stageVerifierPublic, verifyPageUrl } from './scripts/site-target.mjs'
+import { DOH_ORIGIN } from './utils/resolver'
 import { THEME_SCRIPT } from './utils/themeScript'
 
 // Content security policy, one per page.
@@ -64,7 +65,7 @@ const csp = ({ script, connect }: { script: string, connect: string }) => [
 ].join('; ')
 
 const SITE_CSP = csp({ script: 'https://plausible.io', connect: 'https://plausible.io' })
-const VERIFY_CSP = csp({ script: "'wasm-unsafe-eval'", connect: 'https://cloudflare-dns.com' })
+const VERIFY_CSP = csp({ script: "'wasm-unsafe-eval'", connect: DOH_ORIGIN })
 
 // Which site this build makes (scripts/site-target.mjs). ALEXANDRIA_SITE=verifier
 // builds the verifier site into verify-site/dist: the verify page, the

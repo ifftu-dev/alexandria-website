@@ -21,6 +21,7 @@
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { DOH_ORIGIN } from '../utils/resolver.ts'
 
 export const SITE_ENV = 'ALEXANDRIA_SITE'
 export const VERIFIER_SITE = 'verifier'
@@ -128,9 +129,6 @@ export function stageVerifierPublic(root) {
 export function verifierRedirectRules() {
   return [`/  ${VERIFY_PATH}  301`, `/*  ${SITE_ORIGIN}/:splat  301`].join('\n')
 }
-
-/** The DNS-over-HTTPS resolver the page asks for organisation records (utils/credentialCheck.ts). */
-export const DOH_ORIGIN = 'https://cloudflare-dns.com'
 
 /**
  * `'sha256-…'` sources for every inline script in `html` that a browser runs:
