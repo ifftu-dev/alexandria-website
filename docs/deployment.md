@@ -5,7 +5,7 @@ Updated: 2026-12-03
 
 ## Netlify build
 
-Netlify builds with `npm install && npm run generate` and publishes `dist/`. `generate` first fetches the verifier (below), then runs `nuxt generate` and `scripts/order-headers.mjs`. `netlify.toml` also carries:
+Netlify builds with `npm install && npm run generate` and publishes `dist/`. `generate` first fetches the verifier (below), then runs `nuxt generate`, `scripts/finish-output.mjs`, `scripts/order-headers.mjs` and `scripts/build-files.mjs` (verifier site only). `netlify.toml` also carries:
 
 - Security headers on every path: `Strict-Transport-Security`, `Permissions-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`
 - A JSON content type for `/.well-known/apple-app-site-association`, required for iOS Universal Links
@@ -67,6 +67,7 @@ What the verifier build changes:
 - `public/` is not copied whole. Nuxt builds from a staged copy (`verify-site/.public/`, gitignored) holding only `VERIFIER_PUBLIC_FILES`: `verifier/`, `sample-share.json` and the icons.
 - Every response header comes from one rule, `verifierHeaders` in `scripts/site-target.mjs`, which `scripts/finish-output.mjs` writes to `verify-site/dist/_headers` after the build. Nothing is allowed by default; scripts come from the site itself, its inline scripts are named by hash and `'wasm-unsafe-eval'` lets the verifier compile; connections go to the site and `https://cloudflare-dns.com` only; workers, framing, form submissions and referrers are refused; HSTS is preload-eligible. No service worker is registered.
 - `verify-site/dist/_redirects` sends `/` to `/verify` and any path the site does not serve to the same path on the main site.
+- `verify-site/dist/build-files.json` lists every other file in the output with its SHA-256, plus the commit and the verifier version (`scripts/build-files.mjs`, the last step of `generate`). The page shows a short hash of it under Details.
 
 Build and check it locally:
 
@@ -76,16 +77,64 @@ npm run test:build:verifier   # files, headers, redirects
 npm run test:e2e:verifier     # the page under its served headers
 ```
 
+### Publishing the verifier site
+
+Only `.github/workflows/verifier-publish.yml` publishes the verifier site, and only when a `verify-v*` tag is pushed (for example `verify-v1.0.0`) on a commit that is on `main`. It cannot be started by hand or by a branch push. It:
+
+1. Builds the tagged commit with the Node version in `.nvmrc`, `npm ci` from the lockfile and the verifier release pinned in `verifier.pin.json` (a local archive is refused).
+2. Runs the verifier site's build and browser checks.
+3. Signs `build-files.json` keylessly with Sigstore, which records the signature in its public transparency log, and writes the bundle beside it as `build-files.json.sigstore.json`.
+4. Creates a GitHub release for the tag with both files attached.
+5. Deploys `verify-site/dist`, list and bundle included, to the verifier's Netlify project with a token held as a GitHub secret.
+
+The signature identity is the workflow at its tag:
+
+| | |
+|---|---|
+| Certificate identity | `https://github.com/ifftu-dev/alexandria-website/.github/workflows/verifier-publish.yml@refs/tags/<tag>` |
+| OIDC issuer | `https://token.actions.githubusercontent.com` |
+
+A list whose bundle does not verify against this identity, for the release's own tag, is not a published build.
+
+### Checking a published build
+
+Check the signature of a release's list (needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 2.4 or later):
+
+```sh
+TAG=verify-v1.0.0
+gh release download "$TAG" --repo ifftu-dev/alexandria-website --pattern 'build-files.json*'
+cosign verify-blob build-files.json \
+  --bundle build-files.json.sigstore.json \
+  --certificate-identity "https://github.com/ifftu-dev/alexandria-website/.github/workflows/verifier-publish.yml@refs/tags/$TAG" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Rebuild the tag from source and compare with that list:
+
+```sh
+node scripts/rebuild-verifier.mjs "$TAG"                         # list from the release
+node scripts/rebuild-verifier.mjs "$TAG" --list build-files.json # a list you already have
+```
+
+The script fetches the tag into a clean temporary checkout, runs `npm ci` and `npm run generate:verifier` there, and compares every file hash, the commit and the verifier version. It prints each difference and exits non-zero on any. Use the Node version in that tag's `.nvmrc`; the script warns when it differs. `--repo <path>` builds from a local clone instead, to check a commit before tagging it.
+
+Two builds of one commit give the same bytes: Nuxt's build id is the commit, the app manifest (which carries a build time) is off, and each payload's prerender time is the commit's time. CI's repeatable-build jobs build every commit twice on clean runners, from different checkout paths, and fail on any difference.
+
+To compare served files with a list, hash each listed path on the verifier's address. `_headers` and `_redirects` are host configuration, not served files; check the response headers against `verifierHeaders` in `scripts/site-target.mjs` instead.
+
 ### Setting up the verifier host
 
 The hosting project, DNS and account settings are the operator's job. In order:
 
-1. Create a second Netlify project from this repository with its base directory set to `verify-site`. Netlify then reads `verify-site/netlify.toml`, which sets `ALEXANDRIA_SITE=verifier`, builds from the repository root and publishes `verify-site/dist`. It declares no functions, plugins or headers; add none in the project settings.
-2. Restrict who can deploy it: production deploys from the main branch only, no deploys by hand.
-3. Add the `verify` subdomain of the site's domain as its custom domain and wait for the managed certificate.
-4. Check the live headers against `npm run test:build:verifier` output, for example `curl --head https://<verify-host>/verify`.
-5. Set `ALEXANDRIA_VERIFY_ORIGIN` to that origin in the marketing project's build environment and redeploy it. `/verify` on the marketing site now redirects.
-6. Only after that, the app's network profile may name the verifier's address for share links, so no released link points at the marketing site.
+1. Create a second Netlify project with no linked repository (a project deployed from the command line). `verify-site/netlify.toml` declares no functions, plugins or headers and cancels any build Netlify starts itself; add none in the project settings.
+2. Create a personal access token for deploying it, and note the project's site ID. A Netlify token acts for its whole account, so issue it from an account whose only access is this project.
+3. In this repository's GitHub settings, create the environment `verifier-production`. Limit its deployment refs to tags matching `verify-v*`, and add the secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_VERIFIER_SITE_ID` to it. No other workflow or environment holds them.
+4. Protect `verify-v*` tags so only maintainers can create them.
+5. Push a `verify-v*` tag on `main` and wait for the workflow to finish.
+6. Add the `verify` subdomain of the site's domain as the project's custom domain and wait for the managed certificate.
+7. Check the live headers against `npm run test:build:verifier` output, for example `curl --head https://<verify-host>/verify`.
+8. Set `ALEXANDRIA_VERIFY_ORIGIN` to that origin in the marketing project's build environment and redeploy it. `/verify` on the marketing site now redirects.
+9. Only after that, the app's network profile may name the verifier's address for share links, so no released link points at the marketing site.
 
 ## Managed TLS for form submissions
 
