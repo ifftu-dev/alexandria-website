@@ -34,6 +34,9 @@ export interface VerifierModule {
 /** The files the page runs, each checked against its built-in hash. */
 export const VERIFIER_FILES = ['alexandria_verify_wasm.js', 'alexandria_verify_wasm_bg.wasm', 'trust.json'] as const
 
+/** The JavaScript glue, imported to run the module. */
+export const VERIFIER_GLUE = VERIFIER_FILES[0]
+
 /** The SHA-256 (lowercase hex) of each of VERIFIER_FILES. */
 export type VerifierHashes = Readonly<Record<string, string>>
 
@@ -104,7 +107,7 @@ export function loadVerifierModule({
       const [, wasm, trust] = await Promise.all(
         VERIFIER_FILES.map(name => fetchChecked(new URL(name, root), name, expected, fetch)),
       )
-      const glue: unknown = await importModule(new URL(VERIFIER_FILES[0], root).href)
+      const glue: unknown = await importModule(new URL(VERIFIER_GLUE, root).href)
       if (!isGlue(glue)) throw new VerifierLoadError('the verifier module does not export inspect, verify and init')
       await glue.default({ module_or_path: wasm! })
       return { inspect: glue.inspect, verify: glue.verify, trust: new TextDecoder().decode(trust) }

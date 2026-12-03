@@ -27,11 +27,10 @@ import { cpSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { VERIFIER_FILES } from '../composables/useVerifierModule.ts'
 
 export const REPO = 'ifftu-dev/alexandria'
 export const ENV_ARCHIVE = 'ALEXANDRIA_VERIFY_WASM_ARCHIVE'
-/** Files the page needs; anything else in the archive is copied along. */
-export const REQUIRED = ['alexandria_verify_wasm.js', 'alexandria_verify_wasm_bg.wasm', 'trust.json']
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const PIN_FILE = join(ROOT, 'verifier.pin.json')
@@ -106,7 +105,8 @@ export function installArchive({ archive, expected, outDir = OUT_DIR }) {
       return stat.isDirectory() ? walk(path) : [path]
     })
     walk(root)
-    const missing = REQUIRED.filter(name => !readdirSync(root).includes(name))
+    // The files the page runs; anything else in the archive is copied along.
+    const missing = VERIFIER_FILES.filter(name => !readdirSync(root).includes(name))
     if (missing.length) throw new Error(`archive lacks ${missing.join(', ')}`)
 
     rmSync(outDir, { recursive: true, force: true })
@@ -119,10 +119,10 @@ export function installArchive({ archive, expected, outDir = OUT_DIR }) {
 
 /**
  * What /verify is built with: the verifier version, the site's commit, and the
- * SHA-256 of each file the page runs (REQUIRED), read from the installed copy.
+ * SHA-256 of each file the page runs (VERIFIER_FILES), read from the installed copy.
  */
 export function buildStamp({ dir = OUT_DIR, version, commit }) {
-  const files = Object.fromEntries(REQUIRED.map(name => [name, sha256Of(join(dir, name))]))
+  const files = Object.fromEntries(VERIFIER_FILES.map(name => [name, sha256Of(join(dir, name))]))
   return { version, commit, files }
 }
 

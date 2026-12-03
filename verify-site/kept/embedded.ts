@@ -19,7 +19,7 @@
  * checked bytes through a blob URL, and the WebAssembly is instantiated from
  * them. Nothing is fetched.
  */
-import { loadVerifierModule } from '../../composables/useVerifierModule.ts'
+import { VERIFIER_GLUE, loadVerifierModule } from '../../composables/useVerifierModule.ts'
 import type { VerifierHashes } from '../../composables/useVerifierModule.ts'
 import type { VerifySource } from '../../utils/verifySource.ts'
 
@@ -80,8 +80,6 @@ export interface KeptSourceOptions {
   importGlue?: (code: Uint8Array<ArrayBuffer>) => Promise<unknown>
 }
 
-const GLUE = 'alexandria_verify_wasm.js'
-
 /** Where the kept file's page gets its verifier, list hash and sample: from inside the file. */
 export function keptVerifySource({ base = 'kept:/verifier/', embedded, expected, sample, importGlue = importFromBytes }: KeptSourceOptions): VerifySource {
   const serve = async (url: string): Promise<Response> => {
@@ -96,8 +94,8 @@ export function keptVerifySource({ base = 'kept:/verifier/', embedded, expected,
       fetch: serve,
       // The loader has already checked these bytes against the page's hash.
       importModule: async () => {
-        const glue = embedded?.files.get(GLUE)
-        if (!glue) throw new Error(`the file holds no ${GLUE}`)
+        const glue = embedded?.files.get(VERIFIER_GLUE)
+        if (!glue) throw new Error(`the file holds no ${VERIFIER_GLUE}`)
         return importGlue(glue)
       },
     }),

@@ -22,9 +22,10 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join, posix } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { REQUIRED, STAMP_FILE } from './fetch-verifier.mjs'
+import { STAMP_FILE } from './fetch-verifier.mjs'
 import { KEPT_FILE_DIR, KEPT_FILE_NAME, VERIFIER_OUT_DIR, inlineScriptHashes, keptFilePolicy } from './site-target.mjs'
 import { EMBEDDED_ID } from '../verify-site/kept/embedded.ts'
+import { VERIFIER_FILES } from '../composables/useVerifierModule.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 /** Vite's output for the kept build (verify-site/kept/vite.config.ts). */
@@ -119,7 +120,7 @@ export function verifierFromSiteBuild({ distDir, stampFile = STAMP_FILE }) {
   const stamp = JSON.parse(readFileSync(stampFile, 'utf8'))
   if (list.commit !== stamp.commit) throw new Error(`build-files.json is for ${list.commit}, verifier.build.json for ${stamp.commit}; rebuild the verifier site`)
   const files = {}
-  for (const name of REQUIRED) {
+  for (const name of VERIFIER_FILES) {
     const bytes = readFileSync(join(distDir, 'verifier', name))
     const hash = sha256(bytes)
     if (list.files[`verifier/${name}`] !== hash) throw new Error(`verifier/${name} does not match build-files.json`)

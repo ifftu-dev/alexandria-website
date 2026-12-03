@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { after, test } from 'node:test'
-import { REQUIRED, buildStamp, installArchive, localVersion, main, readChecksumFile, readPin, sourceCommit } from '../scripts/fetch-verifier.mjs'
+import { VERIFIER_FILES } from '../composables/useVerifierModule.ts'
+import { buildStamp, installArchive, localVersion, main, readChecksumFile, readPin, sourceCommit } from '../scripts/fetch-verifier.mjs'
 import { newerRelease } from '../scripts/check-verifier-release.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -26,7 +27,7 @@ function archive(files, { link } = {}) {
   const digest = createHash('sha256').update(readFileSync(file)).digest('hex')
   return { file, digest, outDir: join(work, `out-${n}`) }
 }
-const complete = () => Object.fromEntries(REQUIRED.map(name => [name, `fixture ${name}`]))
+const complete = () => Object.fromEntries(VERIFIER_FILES.map(name => [name, `fixture ${name}`]))
 
 test('the pin refuses the placeholder and accepts a version with a digest', () => {
   const pin = join(work, 'pin.json')
@@ -39,7 +40,7 @@ test('the pin refuses the placeholder and accepts a version with a digest', () =
 test('a matching archive is unpacked; a mismatch fails and leaves the output alone', () => {
   const good = archive(complete())
   installArchive({ archive: good.file, expected: good.digest, outDir: good.outDir })
-  assert.deepEqual(readdirSync(good.outDir).sort(), [...REQUIRED].sort())
+  assert.deepEqual(readdirSync(good.outDir).sort(), [...VERIFIER_FILES].sort())
 
   const bad = archive(complete())
   assert.throws(
@@ -81,11 +82,11 @@ test('an archive missing a file or carrying a link is refused', () => {
 test('an archive entry that climbs out of its root is refused', () => {
   const dir = join(work, `climb-${++n}`)
   mkdirSync(join(dir, 'inner'), { recursive: true })
-  for (const name of REQUIRED) writeFileSync(join(dir, 'inner', name), 'x')
+  for (const name of VERIFIER_FILES) writeFileSync(join(dir, 'inner', name), 'x')
   writeFileSync(join(dir, 'escape.txt'), 'outside')
   const file = join(work, `climb-${n}.tar.gz`)
   // -P keeps the `..` that tar would otherwise strip when creating.
-  execFileSync('tar', ['-czPf', file, '-C', join(dir, 'inner'), ...REQUIRED, '../escape.txt'])
+  execFileSync('tar', ['-czPf', file, '-C', join(dir, 'inner'), ...VERIFIER_FILES, '../escape.txt'])
   assert.match(execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }), /\.\.\/escape\.txt/)
   const digest = createHash('sha256').update(readFileSync(file)).digest('hex')
   const outDir = join(work, `climb-out-${n}`)
