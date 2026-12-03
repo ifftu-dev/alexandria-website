@@ -14,7 +14,7 @@ The verify page (`/verify`) checks an Alexandria credential in the browser. This
 
 ## What it cannot
 
-- **No web page is stronger than the host that serves it.** The page, its check and the hashes it compares with all come from the same address. Whoever controls what that address serves controls the answer, so the check before running guards against deployment mistakes, not against the host. The watchers shorten a change and make it visible, but a host that serves a changed page only to chosen visitors can evade any watcher.
+- **No web page is stronger than the host that serves it.** The page, its check and the hashes it compares with all come from the same address, so the check before running guards against deployment mistakes, not against the host. The page can only be as trustworthy as the host that serves it; for a decision that matters, use the verifier file you keep or the Alexandria app.
 - **Who holds the credential.** The page confirms who signed a credential and whether they still stand behind it. Confirm the person by your own means.
 - **Chain anchors.** The page does not query a blockchain to confirm an anchor.
 
@@ -51,7 +51,7 @@ cosign verify-blob alexandria-verifier.html \
 
 A file that fails either check is not a published verifier: delete it and download again.
 
-**Open it.** Double-click the file, or open it from your browser's File menu. It runs from disk in current Chrome, Edge, Firefox and Safari, and works the same served from an internal web server. Keep the checked copy and open that one each time; a newer release is a new download and a new check.
+**Open it.** Double-click the file, or open it from your browser's File menu. It runs from disk in current Chromium-based browsers, Firefox, and WebKit (the engine Safari uses), and works the same served from an internal web server. Keep the checked copy and open that one each time; a newer release is a new download and a new check.
 
 **Without a network.** The file checks signatures and status lists with no connection. An organisation's backing needs a DNS lookup, so offline the result says the organisation could not be checked and shows the signing key; it never shows the organisation as standing behind the credential. "Checked by" under Details names the verifier version, the commit and the file list of the release the file came from.
 
