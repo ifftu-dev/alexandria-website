@@ -13,6 +13,7 @@
  * Pure apart from the `fetch` it is given, so tests stub the resolver.
  */
 import type { VerifierModule } from '../composables/useVerifierModule.ts'
+import type { Fetch } from './fetch.ts'
 import { DOH_ORIGIN } from './resolver.ts'
 import { refusalMessage, verdictView } from './verdict.ts'
 import type { CredentialOutcome, VerdictView } from './verdict.ts'
@@ -20,8 +21,6 @@ import type { CredentialOutcome, VerdictView } from './verdict.ts'
 /** On DOH_ORIGIN, which every verify page policy allows (utils/resolver.ts). */
 export const RESOLVER = `${DOH_ORIGIN}/dns-query`
 export const LOOKUP_TIMEOUT_MS = 5000
-
-type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
 export interface LookupOptions {
   fetch: Fetch

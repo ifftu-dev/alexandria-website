@@ -13,8 +13,9 @@
  *
  * Pure apart from the `fetch` it is given, so tests stub it.
  */
-import { sha256Hex } from '../composables/useVerifierModule.ts'
 import type { VerifierHashes } from '../composables/useVerifierModule.ts'
+import type { Fetch } from './fetch.ts'
+import { sha256Hex } from './sha256.ts'
 
 export const BUILD_FILES_PATH = '/build-files.json'
 /** Characters of the commit and the list hash shown before "Show full". */
@@ -44,8 +45,6 @@ export function checkedBy(build: VerifierBuild, listHash: string | null): Checke
     listHashShort: listHash?.slice(0, CHECKED_BY_SHORT) ?? null,
   }
 }
-
-type Fetch = (input: string) => Promise<Response>
 
 /** The SHA-256 of the served file list, or null when there is none. */
 export async function buildFilesHash({ fetch }: { fetch: Fetch }): Promise<string | null> {

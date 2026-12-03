@@ -22,6 +22,9 @@
  * The calls are the wrapper's own: JSON strings in, JSON strings out. `trust`
  * is the raw `trust.json` from the same archive, ready to pass to `verify`.
  */
+import type { Fetch } from '../utils/fetch.ts'
+import { sha256Hex } from '../utils/sha256.ts'
+
 export interface VerifierModule {
   /** `{kind, credentials, dnsNames}` as JSON. */
   inspect: (input: string) => string
@@ -57,15 +60,7 @@ function isGlue(value: unknown): value is Glue {
   return typeof m.default === 'function' && typeof m.inspect === 'function' && typeof m.verify === 'function'
 }
 
-/** Lowercase hex SHA-256 of `bytes`. */
-export async function sha256Hex(bytes: BufferSource): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  return Array.from(digest, b => b.toString(16).padStart(2, '0')).join('')
-}
-
 export const VERIFIER_BASE = '/verifier/'
-
-type Fetch = (input: string) => Promise<Response>
 
 export interface LoadOptions {
   /** Where the files are served; defaults to `/verifier/`. */
