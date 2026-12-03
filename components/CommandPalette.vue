@@ -72,8 +72,8 @@ const COMMANDS: Command[] = [
   { name: 'Run a learning program', hint: '/cloud · programs', keywords: 'institutions universities', run: () => go('/cloud#learning-programs') },
   { name: 'Run a public program', hint: '/cloud · public', keywords: 'partners governments NGOs', run: () => go('/cloud#public-programs') },
   { name: 'Verify a credential', hint: '/verify', run: () => go('/verify') },
-  // Learners and pilots have Nav- goals and were missing while every other
-  // audience page was here, which was an oversight rather than a decision.
+  // Learners and the pilot have Nav- goals and destinations of their own, so
+  // they are here like every other place the nav and footer lead.
   { name: 'Learn for free', hint: '/learners', run: () => go('/learners') },
   { name: 'Run a pilot', hint: '/cloud · pilot', run: () => go('/cloud#pilot') },
   { name: 'Trust', hint: '/trust', keywords: 'security compliance audit', run: () => go('/trust') },
@@ -237,6 +237,10 @@ function onKeydown(event: KeyboardEvent) {
   // The app replica has its own `/` search, and inside its window that one wins —
   // it is the joke this palette's footer makes.
   if (el instanceof HTMLElement && el.closest('.app-replica')) return
+
+  // Another dialog holds the page, such as the console preview's full view.
+  // The palette would open underneath it, out of sight, and take the focus.
+  if (document.querySelector('[aria-modal="true"]')) return
 
   event.preventDefault()
   openPalette()
