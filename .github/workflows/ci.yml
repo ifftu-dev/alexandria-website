@@ -70,6 +70,12 @@ jobs:
         run: npm run test:build:verifier
       - name: Verifier site in a browser, under its served headers
         run: npm run test:e2e:verifier
+      # The verifier file you keep: one HTML file built from the verifier
+      # site output, opened from disk with the network off.
+      - name: Build the verifier file you keep
+        run: npm run build:kept-file
+      - name: The kept file from disk with the network off, over the vectors
+        run: npm run test:e2e:kept
 
   # The verifier site must build to the same files every time, so anyone can
   # rebuild a release and compare it with its signed file list

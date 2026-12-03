@@ -46,6 +46,26 @@ test('the publish workflow signs the list, attaches it to the release and checks
   assert.match(yaml, /gh release create/)
 })
 
+test('the publish workflow builds, tests and signs the verifier file you keep and attaches it to the same release', () => {
+  const yaml = read(PUBLISH)
+  const at = text => { const i = yaml.indexOf(text); assert.ok(i >= 0, `${text} missing`); return i }
+  assert.ok(at('npm run build:kept-file') < at('npm run test:e2e:kept'))
+  assert.ok(at('npm run test:e2e:kept') < at('cosign sign-blob --yes --new-bundle-format --bundle alexandria-verifier.html.sigstore.json alexandria-verifier.html'))
+  assert.match(yaml, /cosign verify-blob[\s\S]*--bundle alexandria-verifier\.html\.sigstore\.json[\s\S]*alexandria-verifier\.html\n/)
+  assert.match(yaml, /sha256sum -c alexandria-verifier\.html\.sha256/)
+  const release = yaml.slice(at('gh release create'))
+  for (const asset of ['alexandria-verifier.html', 'alexandria-verifier.html.sha256', 'alexandria-verifier.html.sigstore.json']) {
+    assert.match(release, new RegExp(`verify-site/kept/dist/${asset.replaceAll('.', '\\.')}$`, 'm'), asset)
+  }
+  assert.ok(at('gh release create') < at('netlify-cli'), 'released before the deploy, as the list is')
+})
+
+test('CI builds the verifier file you keep and opens it in a browser', () => {
+  const yaml = read('ci.yml')
+  assert.match(yaml, /npm run build:kept-file/)
+  assert.match(yaml, /npm run test:e2e:kept/)
+})
+
 test('the deploy token is named in the publish workflow only, inside its protected environment', () => {
   const holders = workflows.filter(name => /NETLIFY_AUTH_TOKEN|secrets\.NETLIFY/.test(read(name)))
   assert.deepEqual(holders, [PUBLISH])

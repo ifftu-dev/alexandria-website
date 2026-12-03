@@ -5,8 +5,11 @@ name: Verifier publish
 # with the Node version in .nvmrc, the lockfile and the verifier release pinned
 # in verifier.pin.json; writes build-files.json; signs it keylessly with this
 # workflow's identity (Sigstore, recorded in the public transparency log);
-# attaches the list and its bundle to a GitHub release for the tag; and
-# deploys the output to the verifier's Netlify project. The deploy token is a
+# builds the verifier file you keep (alexandria-verifier.html, the verify page
+# with the verifier inside it) from the same output and signs it the same way;
+# attaches the list, the file, their bundles and the file's checksum to a
+# GitHub release for the tag; and deploys the output to the verifier's Netlify
+# project. The deploy token is a
 # secret of the verifier-production environment, which only verify-v* tags may
 # use. docs/deployment.md has the setup and how to check a release.
 on:
@@ -59,6 +62,16 @@ jobs:
       - name: Verifier site in a browser, under its served headers
         run: npm run test:e2e:verifier
 
+      # The file people download and open from disk, built from the output
+      # above, so it holds the verifier files build-files.json lists.
+      - name: Build the verifier file you keep
+        run: npm run build:kept-file
+      - name: The kept file from disk with the network off, over the vectors
+        run: npm run test:e2e:kept
+      - name: Its checksum matches
+        working-directory: verify-site/kept/dist
+        run: sha256sum -c alexandria-verifier.html.sha256
+
       - uses: sigstore/cosign-installer@v4
       - name: Sign the file list
         working-directory: verify-site/dist
@@ -74,7 +87,21 @@ jobs:
           --certificate-oidc-issuer https://token.actions.githubusercontent.com
           build-files.json
 
-      - name: Attach the list and its bundle to the release
+      - name: Sign the kept file
+        working-directory: verify-site/kept/dist
+        run: cosign sign-blob --yes --new-bundle-format --bundle alexandria-verifier.html.sigstore.json alexandria-verifier.html
+      - name: Check its signature names this workflow and tag
+        working-directory: verify-site/kept/dist
+        env:
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/verifier-publish.yml@${{ github.ref }}
+        run: >-
+          cosign verify-blob
+          --bundle alexandria-verifier.html.sigstore.json
+          --certificate-identity "$IDENTITY"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          alexandria-verifier.html
+
+      - name: Attach the list, the kept file and their bundles to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -82,9 +109,12 @@ jobs:
         run: >-
           gh release create "$TAG" --verify-tag
           --title "Verifier site $TAG"
-          --notes "The verifier site built from $GITHUB_SHA. build-files.json lists every file it serves with its SHA-256; build-files.json.sigstore.json is its Sigstore bundle. docs/deployment.md says how to check the signature and rebuild."
+          --notes "The verifier site built from $GITHUB_SHA. build-files.json lists every file it serves with its SHA-256; build-files.json.sigstore.json is its Sigstore bundle. docs/deployment.md says how to check the signature and rebuild. alexandria-verifier.html is the verifier file you keep: the verify page with the verifier inside it, to open from your own computer. Check it with alexandria-verifier.html.sha256 and its Sigstore bundle alexandria-verifier.html.sigstore.json, as docs/verify-guarantees.md describes."
           verify-site/dist/build-files.json
           verify-site/dist/build-files.json.sigstore.json
+          verify-site/kept/dist/alexandria-verifier.html
+          verify-site/kept/dist/alexandria-verifier.html.sha256
+          verify-site/kept/dist/alexandria-verifier.html.sigstore.json
 
       # From verify-site/, so the CLI reads verify-site/netlify.toml (no
       # functions) and not the marketing site's. --no-build: the output above
