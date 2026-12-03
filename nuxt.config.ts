@@ -1,3 +1,7 @@
+import { fileURLToPath } from 'node:url'
+import type { NuxtPage } from 'nuxt/schema'
+import { SITE_ORIGIN, VERIFIER_PUBLIC_DIR, VERIFY_PATH, siteTarget, stageVerifierPublic } from './scripts/site-target.mjs'
+
 // Content security policy, one per page.
 //
 // The site carries deep links into the desktop and mobile app (/guardian/*,
@@ -60,6 +64,16 @@ const csp = ({ script, connect }: { script: string, connect: string }) => [
 const SITE_CSP = csp({ script: 'https://plausible.io', connect: 'https://plausible.io' })
 const VERIFY_CSP = csp({ script: "'wasm-unsafe-eval'", connect: 'https://cloudflare-dns.com' })
 
+// Which site this build makes (scripts/site-target.mjs). ALEXANDRIA_SITE=verifier
+// builds the verifier site into verify-site/dist: the verify page, the
+// verifier files and their trust inputs, with its own frame (verify-site/) in
+// place of app.vue and the landing layout, so no analytics, forms, search or
+// other pages are compiled in. Its headers are written after the build by
+// scripts/finish-output.mjs, which needs the built pages to hash their inline
+// scripts, so this file sets none for it.
+const target = siteTarget()
+const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
 
@@ -72,18 +86,37 @@ export default defineNuxtConfig({
   // With srcDir at the repo root, the build output sits *inside* the watched
   // tree — so `nuxt dev` reloads on its own artefacts and, worse, can end up
   // serving them instead of the source it just recompiled.
-  ignore: ['dist/**', '.netlify/**'],
+  ignore: ['dist/**', '.netlify/**', 'verify-site/dist/**'],
 
   devtools: { enabled: true },
 
-  modules: [
-    '@nuxtjs/sitemap',
-  ],
+  modules: target.verifier ? [] : ['@nuxtjs/sitemap'],
+
+  // The verifier site serves one page and a staged copy of the public files it
+  // needs (VERIFIER_PUBLIC_FILES), never the rest of `public/`.
+  ...(target.verifier && {
+    dir: { public: VERIFIER_PUBLIC_DIR },
+    plugins: [{ src: fromRoot('verify-site/leave-site.ts'), mode: 'client' as const }],
+    hooks: {
+      'build:before': () => { stageVerifierPublic(fromRoot('.')) },
+      'pages:extend': (pages: NuxtPage[]) => {
+        pages.splice(0, pages.length, ...pages.filter(page => page.path === VERIFY_PATH))
+      },
+      'app:resolve': (app) => {
+        app.mainComponent = fromRoot('verify-site/app.vue')
+        app.layouts = { landing: { name: 'landing', file: fromRoot('verify-site/layout.vue') } }
+      },
+    },
+  }),
+
+  runtimeConfig: {
+    public: { siteOrigin: SITE_ORIGIN },
+  },
 
   // Production only: `nuxt dev` serves these headers too, and the site policy's
   // `frame-ancestors 'none'` would stop the devtools panel loading its frame.
   // The dev server never had a policy while it lived in netlify.toml either.
-  $production: {
+  $production: target.verifier ? {} : {
     routeRules: {
       '/**': { headers: { 'Content-Security-Policy': SITE_CSP } },
       '/verify': { headers: { 'Content-Security-Policy': VERIFY_CSP } },
@@ -96,7 +129,7 @@ export default defineNuxtConfig({
   // `.output/public`.) Keeps public/.well-known + app-open.html in the
   // published output for deep linking.
   nitro: {
-    output: { publicDir: 'dist' },
+    output: { publicDir: target.outDir },
 
     prerender: {
       // Emit `recruiter.html`, not `recruiter/index.html`. With the default,
@@ -106,12 +139,12 @@ export default defineNuxtConfig({
       // that quietly wastes crawl budget. Flat files make the served URL and
       // the declared one the same string.
       autoSubfolderIndex: false,
+      ...(target.verifier && { routes: [VERIFY_PATH], crawlLinks: false }),
     },
   },
 
-  site: {
-    url: 'https://alexandria.ifftu.dev',
-  },
+  // Read by the sitemap module, which the verifier site does not load.
+  ...(!target.verifier && { site: { url: SITE_ORIGIN } }),
 
   css: ['~/assets/css/main.css'],
 

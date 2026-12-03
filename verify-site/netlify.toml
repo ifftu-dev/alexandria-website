@@ -1,0 +1,17 @@
+# The verifier host. A separate Netlify project builds this repository with
+# its base directory set to `verify-site`, so Netlify reads this file and not
+# the marketing site's netlify.toml: no functions, no form handlers, no plugins.
+#
+# Every response header comes from `dist/_headers`, written by
+# scripts/finish-output.mjs, so the policy is set in one place and tested
+# (tests/build-verifier/). Nothing is declared here.
+#
+# docs/deployment.md has the setup.
+
+[build]
+  command = "cd .. && npm ci && npm run generate"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22.23.4"
+  ALEXANDRIA_SITE = "verifier"

@@ -26,3 +26,7 @@ deno.lock
 
 # Browser build of the verifier, unpacked by scripts/fetch-verifier.mjs
 /public/verifier/
+
+# Verifier site build (ALEXANDRIA_SITE=verifier) and its staged public files
+/verify-site/dist/
+/verify-site/.public/

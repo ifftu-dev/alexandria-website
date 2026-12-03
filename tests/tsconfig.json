@@ -7,5 +7,5 @@
   "compilerOptions": {
     "types": ["node", "@playwright/test"]
   },
-  "include": ["./**/*.ts", "../playwright.config.ts", "../playwright.local.config.ts"]
+  "include": ["./**/*.ts", "../playwright.config.ts", "../playwright.local.config.ts", "../playwright.verifier.config.ts"]
 }
