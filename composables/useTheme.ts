@@ -3,7 +3,7 @@ type Theme = 'light' | 'dark' | 'system'
 /**
  * Unset follows the operating system, and falls back to dark.
  *
- * The pre-paint script in nuxt.config.ts encodes the same rule and is the one
+ * The pre-paint script in utils/themeScript.ts encodes the same rule and is the one
  * that actually decides the first frame; this has to agree with it or the page
  * flips after hydration.
  */

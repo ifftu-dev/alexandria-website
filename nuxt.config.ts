@@ -1,3 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import type { NuxtPage } from 'nuxt/schema'
+import { SITE_ORIGIN, VERIFIER_PUBLIC_DIR, VERIFY_PATH, siteTarget, stageVerifierPublic, verifyPageUrl } from './scripts/site-target.mjs'
+import { DOH_ORIGIN } from './utils/resolver'
+import { THEME_SCRIPT } from './utils/themeScript'
+
 // Content security policy, one per page.
 //
 // The site carries deep links into the desktop and mobile app (/guardian/*,
@@ -58,7 +65,26 @@ const csp = ({ script, connect }: { script: string, connect: string }) => [
 ].join('; ')
 
 const SITE_CSP = csp({ script: 'https://plausible.io', connect: 'https://plausible.io' })
-const VERIFY_CSP = csp({ script: "'wasm-unsafe-eval'", connect: 'https://cloudflare-dns.com' })
+const VERIFY_CSP = csp({ script: "'wasm-unsafe-eval'", connect: DOH_ORIGIN })
+
+// Which site this build makes (scripts/site-target.mjs). ALEXANDRIA_SITE=verifier
+// builds the verifier site into verify-site/dist: the verify page, the
+// verifier files and their trust inputs, with its own frame (verify-site/) in
+// place of app.vue and the landing layout, so no analytics, forms, search or
+// other pages are compiled in. Its headers are written after the build by
+// scripts/finish-output.mjs, which needs the built pages to hash their inline
+// scripts, so this file sets none for it.
+const target = siteTarget()
+const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
+/** The commit in verifier.build.json (scripts/fetch-verifier.mjs writes it before the build), if any. */
+function verifierStampCommit(): string | undefined {
+  try {
+    const { commit } = JSON.parse(readFileSync(fromRoot('verifier.build.json'), 'utf8')) as { commit?: unknown }
+    return typeof commit === 'string' && commit ? commit : undefined
+  }
+  catch { return undefined }
+}
 
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
@@ -72,18 +98,48 @@ export default defineNuxtConfig({
   // With srcDir at the repo root, the build output sits *inside* the watched
   // tree — so `nuxt dev` reloads on its own artefacts and, worse, can end up
   // serving them instead of the source it just recompiled.
-  ignore: ['dist/**', '.netlify/**'],
+  ignore: ['dist/**', '.netlify/**', 'verify-site/dist/**', 'verify-site/kept/dist/**', 'verify-site/kept/.vite/**'],
 
   devtools: { enabled: true },
 
-  modules: [
-    '@nuxtjs/sitemap',
-  ],
+  modules: target.verifier ? [] : ['@nuxtjs/sitemap'],
+
+  // The verifier site serves one page and a staged copy of the public files it
+  // needs (VERIFIER_PUBLIC_FILES), never the rest of `public/`.
+  ...(target.verifier && {
+    dir: { public: VERIFIER_PUBLIC_DIR },
+    plugins: [{ src: fromRoot('verify-site/leave-site.ts'), mode: 'client' as const }],
+    // Two builds of one commit must give the same files (scripts/build-files.mjs
+    // lists them, scripts/rebuild-verifier.mjs compares). Nuxt's build id is
+    // random by default and lands in the inline config script, so it is the
+    // commit the verifier stamp names. The app manifest is off: it carries a
+    // build timestamp, and a one-page site has no client routes to look up.
+    buildId: verifierStampCommit(),
+    experimental: { appManifest: false },
+    hooks: {
+      // Before modules load: Nitro takes the public directory only if it
+      // already exists when it is set up, so a clean checkout needs it staged
+      // this early.
+      'modules:before': () => { stageVerifierPublic(fromRoot('.')) },
+      'pages:extend': (pages: NuxtPage[]) => {
+        pages.splice(0, pages.length, ...pages.filter(page => page.path === VERIFY_PATH))
+      },
+      'app:resolve': (app) => {
+        app.mainComponent = fromRoot('verify-site/app.vue')
+        app.layouts = { landing: { name: 'landing', file: fromRoot('verify-site/layout.vue') } }
+      },
+    },
+  }),
+
+  runtimeConfig: {
+    // verifyUrl: the verify page's canonical address (verifyPageUrl).
+    public: { siteOrigin: SITE_ORIGIN, verifyUrl: verifyPageUrl(target) },
+  },
 
   // Production only: `nuxt dev` serves these headers too, and the site policy's
   // `frame-ancestors 'none'` would stop the devtools panel loading its frame.
   // The dev server never had a policy while it lived in netlify.toml either.
-  $production: {
+  $production: target.verifier ? {} : {
     routeRules: {
       '/**': { headers: { 'Content-Security-Policy': SITE_CSP } },
       '/verify': { headers: { 'Content-Security-Policy': VERIFY_CSP } },
@@ -100,7 +156,7 @@ export default defineNuxtConfig({
   // `.output/public`.) Keeps public/.well-known + app-open.html in the
   // published output for deep linking.
   nitro: {
-    output: { publicDir: 'dist' },
+    output: { publicDir: target.outDir },
 
     prerender: {
       // Emit `cloud.html`, not `cloud/index.html`. With the default,
@@ -110,12 +166,12 @@ export default defineNuxtConfig({
       // that quietly wastes crawl budget. Flat files make the served URL and
       // the declared one the same string.
       autoSubfolderIndex: false,
+      ...(target.verifier && { routes: [VERIFY_PATH], crawlLinks: false }),
     },
   },
 
-  site: {
-    url: 'https://alexandria.ifftu.dev',
-  },
+  // Read by the sitemap module, which the verifier site does not load.
+  ...(!target.verifier && { site: { url: SITE_ORIGIN } }),
 
   css: ['~/assets/css/main.css'],
 
@@ -157,16 +213,10 @@ export default defineNuxtConfig({
       ],
       script: [
         {
-          // Runs before first paint so the theme is right on the first frame.
-          // The announcement is a fixed-position toast now, so it no longer
-          // needs hiding here to avoid moving the page.
-          // Unset means `system`, and the test is for LIGHT rather than dark on
-          // purpose: `prefers-color-scheme` has a third state, `no-preference`,
-          // and asking "is it light?" makes dark the answer for both dark and
-          // no-preference. Keep this in step with `getSystemTheme` in
-          // composables/useTheme.ts — the two encode the same rule in different
-          // languages, and only this one runs before first paint.
-          innerHTML: `(function(){try{var d=document.documentElement;var t=localStorage.getItem('alexandria-theme')||'system';if(t==='dark'||(t==='system'&&!matchMedia('(prefers-color-scheme:light)').matches))d.classList.add('dark')}catch(e){}})()`,
+          // The pre-paint theme script (utils/themeScript.ts). The announcement
+          // is a fixed-position toast now, so it no longer needs hiding here to
+          // avoid moving the page.
+          innerHTML: THEME_SCRIPT,
           type: 'text/javascript',
         },
       ],

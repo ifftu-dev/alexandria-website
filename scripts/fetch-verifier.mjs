@@ -12,24 +12,30 @@
  * checked, against the `<archive>.sha256` file beside it, which shows only that
  * the file is intact. So it is refused when Netlify's `CONTEXT` is `production`.
  *
+ * After installing, it writes `verifier.build.json` (gitignored): the verifier
+ * version, the site's commit and the SHA-256 of each file the page runs. The
+ * build compiles it into /verify (utils/verifierBuild.ts), which checks the
+ * served files against it before running them and shows the version and commit
+ * under Details.
+ *
  * Runs before `nuxt generate` (package.json). Any failure exits non-zero, so a
  * placeholder pin, a missing asset or a checksum mismatch stops the build.
  */
-import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { cpSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { VERIFIER_FILES } from '../composables/useVerifierModule.ts'
+import { sha256 } from './sha256.mjs'
 
 export const REPO = 'ifftu-dev/alexandria'
 export const ENV_ARCHIVE = 'ALEXANDRIA_VERIFY_WASM_ARCHIVE'
-/** Files the page needs; anything else in the archive is copied along. */
-export const REQUIRED = ['alexandria_verify_wasm.js', 'alexandria_verify_wasm_bg.wasm', 'trust.json']
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const PIN_FILE = join(ROOT, 'verifier.pin.json')
 export const OUT_DIR = join(ROOT, 'public', 'verifier')
+export const STAMP_FILE = join(ROOT, 'verifier.build.json')
 
 export const assetName = version => `alexandria-verify-wasm-${version}.tar.gz`
 export const assetUrl = version =>
@@ -50,10 +56,6 @@ export function readPin(file = PIN_FILE) {
   return { version, sha256 }
 }
 
-export function sha256Of(file) {
-  return createHash('sha256').update(readFileSync(file)).digest('hex')
-}
-
 /** The digest in a `sha256sum`-style file: a bare hex digest or `<hex>  <name>`. */
 export function readChecksumFile(file) {
   let text
@@ -66,7 +68,7 @@ export function readChecksumFile(file) {
 
 /** Check, list, extract and install. Throws before touching `outDir` on any problem. */
 export function installArchive({ archive, expected, outDir = OUT_DIR }) {
-  const actual = sha256Of(archive)
+  const actual = sha256(readFileSync(archive))
   if (actual !== expected) {
     throw new Error(`checksum mismatch for ${archive}: expected ${expected}, got ${actual}`)
   }
@@ -99,7 +101,8 @@ export function installArchive({ archive, expected, outDir = OUT_DIR }) {
       return stat.isDirectory() ? walk(path) : [path]
     })
     walk(root)
-    const missing = REQUIRED.filter(name => !readdirSync(root).includes(name))
+    // The files the page runs; anything else in the archive is copied along.
+    const missing = VERIFIER_FILES.filter(name => !readdirSync(root).includes(name))
     if (missing.length) throw new Error(`archive lacks ${missing.join(', ')}`)
 
     rmSync(outDir, { recursive: true, force: true })
@@ -108,6 +111,32 @@ export function installArchive({ archive, expected, outDir = OUT_DIR }) {
   finally {
     rmSync(staging, { recursive: true, force: true })
   }
+}
+
+/**
+ * What /verify is built with: the verifier version, the site's commit, and the
+ * SHA-256 of each file the page runs (VERIFIER_FILES), read from the installed copy.
+ */
+export function buildStamp({ dir = OUT_DIR, version, commit }) {
+  const files = Object.fromEntries(VERIFIER_FILES.map(name => [name, sha256(readFileSync(join(dir, name)))]))
+  return { version, commit, files }
+}
+
+/** The commit being built: Netlify's `COMMIT_REF`, GitHub's `GITHUB_SHA`, else `git rev-parse HEAD`, else null. */
+export function sourceCommit(env = process.env) {
+  if (env.COMMIT_REF) return env.COMMIT_REF
+  if (env.GITHUB_SHA) return env.GITHUB_SHA
+  try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null }
+  catch { return null }
+}
+
+/** The version in a local archive's file name, as the release names it. */
+export function localVersion(archive) {
+  return /alexandria-verify-wasm-(\d+\.\d+\.\d+[^/]*?)\.tar\.gz$/.exec(archive)?.[1] ?? null
+}
+
+function writeStamp(version, env) {
+  writeFileSync(STAMP_FILE, `${JSON.stringify(buildStamp({ version, commit: sourceCommit(env) }), null, 2)}\n`)
 }
 
 async function download(url, to) {
@@ -126,6 +155,7 @@ export async function main(env = process.env) {
   if (local) {
     const expected = readChecksumFile(`${local}.sha256`)
     installArchive({ archive: local, expected })
+    writeStamp(localVersion(local) ?? 'local', env)
     console.warn(`fetch-verifier: installed LOCAL archive ${local} (${expected}) from ${ENV_ARCHIVE}, not the pinned release`)
     return
   }
@@ -136,6 +166,7 @@ export async function main(env = process.env) {
     const archive = join(work, assetName(version))
     await download(assetUrl(version), archive)
     installArchive({ archive, expected: sha256 })
+    writeStamp(version, env)
     console.log(`fetch-verifier: installed ${assetName(version)} (${sha256})`)
   }
   finally {

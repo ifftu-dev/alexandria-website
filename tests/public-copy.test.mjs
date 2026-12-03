@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { RESOLVER } from '../utils/credentialCheck.ts'
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -32,7 +33,8 @@ test('verifier shows the reference verifier’s verdicts, not its own', () => {
   assert.equal(existsSync(new URL('../utils/credential.ts', import.meta.url)), false, 'the TypeScript verifier is gone')
   assert.doesNotMatch(source, /verifyCredential|sample-credential\.json/)
   assert.match(source, /checkCredential\(/)
-  assert.match(source, /\/sample-share\.json/)
+  assert.match(source, /verifySource\.sample\(\)/)
+  assert.match(read('utils/verifySource.ts'), /\/sample-share\.json/)
   const verdicts = read('utils/verdict.ts')
   for (const verdict of ['Valid', 'Not valid', 'Can’t confirm yet']) assert.match(verdicts, new RegExp(`'${verdict}'`))
   assert.match(source, /Chain anchors are not checked here/)
@@ -60,7 +62,7 @@ test('privacy policy discloses the one third-party origin the site loads', () =>
   assert.match(privacy, /Plausible/)
   assert.doesNotMatch(privacy, /embeds nothing from another origin/)
   // The verify page's one request elsewhere is disclosed too.
-  assert.match(read('utils/credentialCheck.ts'), /https:\/\/cloudflare-dns\.com\//)
+  assert.match(RESOLVER, /^https:\/\/cloudflare-dns\.com\//)
   assert.match(privacy, /The verify page loads no analytics; when a credential checked there names an organization, it asks Cloudflare’s public DNS resolver/)
 })
 

@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -59,3 +62,88 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify page in a browser, under its served headers
         run: npm run test:e2e:local
+      # The verifier site (ALEXANDRIA_SITE=verifier, verify-site/dist): only the
+      # verify page and its files, every header from one rule, and the page
+      # reaching a verdict under that policy.
+      - name: Build the verifier site
+        run: npm run generate:verifier
+        env:
+          NETLIFY: "true"
+      - name: Verifier site files, headers and redirects
+        run: npm run test:build:verifier
+      - name: Verifier site in a browser, under its served headers
+        run: npm run test:e2e:verifier
+      # The verifier file you keep: one HTML file built from the verifier
+      # site output, opened from disk with the network off.
+      - name: Build the verifier file you keep
+        run: npm run build:kept-file
+      - name: The kept file from disk with the network off, over the vectors
+        run: npm run test:e2e:kept
+
+  # The verifier site must build to the same files every time, so anyone can
+  # rebuild a release and compare it with its signed file list
+  # (scripts/rebuild-verifier.mjs). Two clean runners build this commit, each
+  # from a different checkout path and with no dependency cache; the lists of
+  # file hashes must match, and so must the verifier file you keep built from
+  # each output. Like the generated job, this fails while
+  # verifier.pin.json holds the UNRELEASED placeholder.
+  repeatable-build:
+    name: Verifier site build (${{ matrix.run }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        run: [first, second]
+    defaults:
+      run:
+        working-directory: ${{ matrix.run }}/website
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ${{ matrix.run }}/website
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: ${{ matrix.run }}/website/.nvmrc
+      - run: npm ci
+      - name: Build the verifier site
+        run: npm run generate:verifier
+        env:
+          NETLIFY: "true"
+      - name: Build the verifier file you keep
+        run: npm run build:kept-file
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verifier-site-${{ matrix.run }}
+          path: ${{ matrix.run }}/website/verify-site/dist
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kept-file-${{ matrix.run }}
+          path: ${{ matrix.run }}/website/verify-site/kept/dist
+          retention-days: 7
+
+  repeatable:
+    name: Verifier site builds match
+    needs: repeatable-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: ".nvmrc"
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: verifier-site-*
+          path: builds
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: kept-file-*
+          path: kept
+      - name: The two file lists match
+        run: node scripts/build-files.mjs compare builds/verifier-site-first/build-files.json builds/verifier-site-second/build-files.json
+      - name: The two outputs match byte for byte
+        run: diff -r builds/verifier-site-first builds/verifier-site-second
+      - name: The two kept files match byte for byte
+        run: diff -r kept/kept-file-first kept/kept-file-second

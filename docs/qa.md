@@ -62,5 +62,6 @@ Swap in `vector('11-missing-status-list').credential` and so on for a bare crede
   `name=_alexandria.<domain>&type=TXT`. No request goes to `plausible.io`, and no request
   address or body contains the `v1.` data. The `/verify` response carries exactly one
   `Content-Security-Policy` header.
+- **No answer.** In the browser's request blocking, block `/verifier/alexandria_verify_wasm_bg.wasm` and load the sample: no verdict, the line "This page could not load its checker, so it gives no answer." and three ways forward. "Use the verifier file you keep" and "Use the Alexandria app" open the matching sections of the verify guarantees doc. Unblock and reload: the sample checks again.
 - **Layout.** Light, dark and a 320px-wide window, with Details open: nothing scrolls
   sideways and a long `did:key` wraps.

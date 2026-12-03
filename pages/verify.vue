@@ -9,15 +9,33 @@
  * no status list is fetched: a share file carries its issuer’s signed lists.
  * The one request to another origin is the organization lookup
  * (utils/credentialCheck.ts).
+ *
+ * The verifier runs only when its files match the hashes built into the page;
+ * otherwise the page gives no answer and offers other ways to check
+ * (components/VerifierUnavailable.vue). Under each verdict's Details, “Checked
+ * by” names the build (utils/checkedBy.ts).
+ *
+ * The verifier, the file-list hash and the sample come from utils/verifySource.ts:
+ * this origin on the site, the file itself in the verifier file you keep
+ * (verify-site/kept/).
  */
 import { SHARE_FRAGMENT_SCRIPT, takeShareFragment } from '~/utils/shareFragment'
+import { checkedBy } from '~/utils/checkedBy'
+import type { CheckedBy } from '~/utils/checkedBy'
 import { checkCredential } from '~/utils/credentialCheck'
 import type { CheckResult } from '~/utils/credentialCheck'
 import { verdictCounts } from '~/utils/verdict'
+import { VERIFIER_BUILD } from '~/utils/verifierBuild'
+import { VERIFY_DOCS } from '~/utils/verifyDocs'
+import { verifySource } from '~/utils/verifySource'
 
 definePageMeta({ layout: 'landing' })
 
 const DESCRIPTION = 'Check an Alexandria credential in your browser with the reference verifier: open a share link, drop a share file or paste a credential. No account, and nothing is sent to this site.'
+
+// The verifier's origin when the build sets ALEXANDRIA_VERIFY_ORIGIN, else
+// this site (scripts/site-target.mjs, verifyPageUrl).
+const { verifyUrl } = useRuntimeConfig().public
 
 useHead({
   title: 'Verify a credential — Alexandria',
@@ -25,7 +43,7 @@ useHead({
     { name: 'description', content: DESCRIPTION },
     { property: 'og:title', content: 'Verify a credential — Alexandria' },
     { property: 'og:description', content: DESCRIPTION },
-    { property: 'og:url', content: 'https://alexandria.ifftu.dev/verify' },
+    { property: 'og:url', content: verifyUrl },
     { property: 'og:image', content: 'https://alexandria.ifftu.dev/og/verify.jpg' },
     { property: 'og:image:alt', content: 'Verify — check an Alexandria credential yourself, in your browser.' },
     { name: 'twitter:image', content: 'https://alexandria.ifftu.dev/og/verify.jpg' },
@@ -33,7 +51,7 @@ useHead({
     { name: 'twitter:title', content: 'Verify a credential — Alexandria' },
     { name: 'twitter:description', content: DESCRIPTION },
   ],
-  link: [{ rel: 'canonical', href: 'https://alexandria.ifftu.dev/verify' }],
+  link: [{ rel: 'canonical', href: verifyUrl }],
   // Read a share link's fragment and clear it from the address before any
   // other script runs (utils/shareFragment.ts).
   script: [{ key: 'share-fragment', tagPriority: 'critical', innerHTML: SHARE_FRAGMENT_SCRIPT }],
@@ -48,8 +66,12 @@ const SOURCE_LINE: Record<Source, string> = {
   altered: 'From the box, with one claim changed.',
 }
 
+/** A check's outcome, or `unloaded` when the verifier could not be loaded as built. */
+type PageResult = (CheckResult | { ok: false, unloaded: true }) & { source: Source }
+
 const input = ref('')
-const result = ref<(CheckResult & { source: Source }) | null>(null)
+const result = ref<PageResult | null>(null)
+const build = ref<CheckedBy | null>(VERIFIER_BUILD ? checkedBy(VERIFIER_BUILD, null) : null)
 const busy = ref(false)
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -60,13 +82,14 @@ async function check(text: string, source: Source) {
   const run = ++latest
   busy.value = true
   result.value = null
-  let checked: CheckResult
+  let checked: CheckResult | { ok: false, unloaded: true }
   try {
-    const verifier = await loadVerifierModule()
+    const verifier = await verifySource.loadVerifier()
     checked = await checkCredential(text, { verifier, fetch: (url, init) => fetch(url, init) })
   }
-  catch {
-    checked = { ok: false, message: 'The verifier did not load. Reload the page; if it still fails, your browser may be blocking WebAssembly.' }
+  catch (error) {
+    console.error(error)
+    checked = { ok: false, unloaded: true }
   }
   if (run !== latest) return
   result.value = { ...checked, source }
@@ -83,10 +106,16 @@ function onHashChange() {
 
 onMounted(() => {
   window.addEventListener('hashchange', onHashChange)
+  if (VERIFIER_BUILD) {
+    const stamp = VERIFIER_BUILD
+    void verifySource.listHash().then((hash) => {
+      if (hash) build.value = checkedBy(stamp, hash)
+    })
+  }
   const fragment = takeShareFragment()
   if (fragment) void check(fragment, 'link')
   // Start fetching the module now, so the first check does not wait for it.
-  else loadVerifierModule().catch(() => { /* reported when a check runs */ })
+  else verifySource.loadVerifier().catch(() => { /* reported when a check runs */ })
 })
 onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
 
@@ -97,8 +126,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
  * suspension lists, all signed with a test key published with the vectors.
  */
 async function loadSample() {
-  const res = await fetch('/sample-share.json')
-  input.value = JSON.stringify(await res.json(), null, 2)
+  input.value = JSON.stringify(await verifySource.sample(), null, 2)
   await check(input.value, 'sample')
 }
 
@@ -214,6 +242,8 @@ async function onPick(event: Event) {
             <p class="v-note">Load the sample if you don’t have a credential on hand.</p>
           </div>
 
+          <VerifierUnavailable v-else-if="'unloaded' in result" />
+
           <div v-else-if="!result.ok" class="v-empty v-refused">
             <p>{{ result.message }}</p>
           </div>
@@ -225,7 +255,7 @@ async function onPick(event: Event) {
               <p>This holds no credentials.</p>
             </div>
 
-            <VerdictBlock v-else-if="views.length === 1" :view="views[0]!" />
+            <VerdictBlock v-else-if="views.length === 1" :view="views[0]!" :checked-by="build" />
 
             <template v-else>
               <dl class="v-counts" :aria-label="`${views.length} credentials`">
@@ -235,7 +265,7 @@ async function onPick(event: Event) {
               </dl>
               <ol class="v-rows">
                 <li v-for="(view, i) in views" :key="i">
-                  <VerdictBlock :view="view" :label="`Credential ${i + 1}`" row />
+                  <VerdictBlock :view="view" :label="`Credential ${i + 1}`" row :checked-by="build" />
                 </li>
               </ol>
             </template>
@@ -284,6 +314,10 @@ async function onPick(event: Event) {
         <p class="v-note">
           See <NuxtLink to="/technology" class="plausible-event-name=Nav-Technology">the credential format and how it is signed</NuxtLink> if you would rather
           read the implementation than trust this page.
+        </p>
+        <p class="v-note">
+          <a :href="VERIFY_DOCS.withoutSite" rel="noopener">Check without this website</a>: keep the
+          verifier as one file on your own computer, or use the Alexandria app.
         </p>
       </div>
     </section>
