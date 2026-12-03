@@ -16,10 +16,9 @@
 // below the hero. That is a 0.104 layout shift, measured on a Linux CI runner
 // standing in for exactly that case.
 //
-// Both faces use `font-display: fallback` (main.css), so cached/fast loads
-// paint directly in Newsreader without a flash, while cold loads over a slower
-// connection still upgrade to Newsreader instead of staying stuck on the
-// heavier fallback serif for the rest of the visit.
+// Both faces use `font-display: block` (main.css) so preloaded Newsreader
+// paints directly without flashing or getting stuck on a heavier fallback
+// serif, and without shifting the hero layout on platforms without Georgia.
 import displayUrl from '~/assets/fonts/newsreader-normal.woff2?url'
 import italicUrl from '~/assets/fonts/newsreader-italic.woff2?url'
 
