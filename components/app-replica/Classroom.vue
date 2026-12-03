@@ -198,10 +198,12 @@ function create() {
 .cl-route { padding: 1.5rem 1rem 2rem; font-size: 1rem; line-height: 1.6; color: var(--app-foreground); }
 @container ar (min-width: 640px) { .cl-route { padding-inline: 1.5rem; } }
 @container ar (min-width: 1024px) { .cl-route { padding-inline: 2rem; } }
-.cl-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.5rem; border-bottom: 1px solid var(--app-border); }
+/* The app's list adds its own 1.5rem inside the route padding; dropped here so
+   the list starts the same distance from the sidebar as every other screen. */
+.cl-header { display: flex; align-items: center; justify-content: space-between; padding: 0 0 1rem; border-bottom: 1px solid var(--app-border); }
 .cl-h1 { letter-spacing: -0.015em; margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; color: var(--app-foreground); }
 .cl-sub { margin: 0.125rem 0 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--app-muted-foreground); }
-.cl-grid { display: grid; grid-template-columns: 1fr; gap: 1.5rem; padding: 1.5rem; }
+.cl-grid { display: grid; grid-template-columns: 1fr; gap: 1.5rem; padding: 1.5rem 0 0; }
 @container ar (min-width: 640px) { .cl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container ar (min-width: 1024px) { .cl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .cl-card {
