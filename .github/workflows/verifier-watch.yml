@@ -1,0 +1,74 @@
+name: Verifier watch
+
+# Every five minutes: compare every file the verifier site serves, and its
+# response headers, with the signed file list of the current verify-v*
+# release, taken from GitHub and checked with cosign against the publish
+# workflow's identity and the transparency log (scripts/watch-verifier.mjs).
+# A difference present in two consecutive runs fails the run, and GitHub
+# notifies. It never changes the site. The monitoring service runs a second
+# copy that shares no account with this one.
+#
+# Off until the repository variable VERIFIER_WATCH_ORIGIN names the verifier
+# site's origin. Run it by hand with dry_run to check the committed fixture
+# instead of the live site. docs/deployment.md has the details.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check the committed fixture instead of the live site
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verifier-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Verifier site matches its signed build
+    if: vars.VERIFIER_WATCH_ORIGIN != '' || inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: ".nvmrc"
+      - uses: sigstore/cosign-installer@v4
+
+      # The previous run's findings, so a difference must persist across two
+      # runs before it fails one. The newest saved state wins.
+      - name: Previous round
+        if: ${{ !inputs.dry_run }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .verifier-watch
+          key: verifier-watch-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: verifier-watch-
+
+      - name: Compare the site with its signed build
+        if: ${{ !inputs.dry_run }}
+        env:
+          VERIFIER_WATCH_ORIGIN: ${{ vars.VERIFIER_WATCH_ORIGIN }}
+          VERIFIER_WATCH_REPO: ${{ github.repository }}
+          VERIFIER_WATCH_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/verifier-publish.yml
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/watch-verifier.mjs --state .verifier-watch/state.json
+
+      - name: Dry run against the fixture
+        if: ${{ inputs.dry_run }}
+        run: node scripts/watch-verifier.mjs --dry-run tests/fixtures/verifier-watch
+
+      - name: Save this round
+        if: ${{ always() && !inputs.dry_run }}
+        uses: actions/cache/save@v6
+        with:
+          path: .verifier-watch
+          key: verifier-watch-${{ github.run_id }}-${{ github.run_attempt }}

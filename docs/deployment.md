@@ -122,6 +122,31 @@ Two builds of one commit give the same bytes: Nuxt's build id is the commit, the
 
 To compare served files with a list, hash each listed path on the verifier's address. `_headers` and `_redirects` are host configuration, not served files; check the response headers against `verifierHeaders` in `scripts/site-target.mjs` instead.
 
+### Watching the verifier site
+
+`.github/workflows/verifier-watch.yml` runs `scripts/watch-verifier.mjs` every five minutes. It takes the newest published `verify-v*` release from the GitHub API, downloads its list and bundle from GitHub (never from the verifier's address), and checks the bundle with `cosign verify-blob` for the publish workflow's identity at that tag. Then it fetches every listed file, `/verify`, and the served list and bundle from the verifier's address and compares each SHA-256, and checks every response carries `verifierHeaders`, with the script hashes taken from the listed pages. `_headers` and `_redirects` are not fetched.
+
+| Setting | Where | Purpose |
+|---|---|---|
+| `VERIFIER_WATCH_ORIGIN` | Repository variable (Settings, Secrets and variables, Actions, Variables) | The verifier site's origin, `https://<verify-host>`. Unset, the job is skipped |
+| `VERIFIER_WATCH_REPO` | Set by the workflow | This repository, whose releases carry the list |
+| `VERIFIER_WATCH_IDENTITY` | Set by the workflow | `https://github.com/<this repository>/.github/workflows/verifier-publish.yml`; the tag is appended for each release |
+
+A difference present in two consecutive runs fails the run, and GitHub notifies whoever last changed the schedule. One run is not enough, because a deployment replaces files over a few seconds and the release appears shortly before its files. The previous run's findings travel in the Actions cache (`.verifier-watch/state.json`). A run that cannot read GitHub compares nothing and passes. A list whose signature does not verify is itself a difference. The run summary names each file or header with the signed and served values. The watcher never changes the site.
+
+GitHub may start scheduled runs late under load, and disables schedules in a repository with no activity for 60 days. The monitoring service runs the same check independently, with its own alert (see the monitoring repository's architecture doc).
+
+Run it by hand with **Run workflow** and `dry_run` to check the committed fixture (`tests/fixtures/verifier-watch`) instead of the live site; the dry run skips the signature check. Locally:
+
+```sh
+node scripts/watch-verifier.mjs --dry-run tests/fixtures/verifier-watch
+VERIFIER_WATCH_ORIGIN=https://<verify-host> VERIFIER_WATCH_REPO=ifftu-dev/alexandria-website \
+  VERIFIER_WATCH_IDENTITY=https://github.com/ifftu-dev/alexandria-website/.github/workflows/verifier-publish.yml \
+  node scripts/watch-verifier.mjs   # needs cosign
+```
+
+A host that serves a changed page only to chosen visitors can evade this and any other watcher. Set `VERIFIER_WATCH_ORIGIN` once the custom domain (step 6 below) serves the site.
+
 ### Setting up the verifier host
 
 The hosting project, DNS and account settings are the operator's job. In order:
