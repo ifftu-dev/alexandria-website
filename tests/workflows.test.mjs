@@ -1,0 +1,59 @@
+/**
+ * Who can publish the verifier site: only the tag workflow, only from a
+ * `verify-v*` tag, and only it holds the deploy token.
+ */
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+
+const DIR = fileURLToPath(new URL('../.github/workflows/', import.meta.url))
+const PUBLISH = 'verifier-publish.yml'
+const read = name => readFileSync(join(DIR, name), 'utf8')
+const workflows = readdirSync(DIR).filter(f => /\.ya?ml$/.test(f))
+
+/** The lines of a top-level key's block, comments dropped. */
+function block(yaml, key) {
+  const lines = yaml.split('\n')
+  const start = lines.findIndex(l => l === `${key}:`)
+  if (start < 0) return []
+  const end = lines.findIndex((l, i) => i > start && /^\S/.test(l) && !l.startsWith('#'))
+  return lines.slice(start + 1, end < 0 ? undefined : end).map(l => l.replace(/\s+#.*$/, '')).filter(l => l.trim() && !l.trim().startsWith('#'))
+}
+
+test('the publish workflow runs only on a pushed verify-v* tag', () => {
+  const yaml = read(PUBLISH)
+  assert.deepEqual(block(yaml, 'on'), ['  push:', '    tags:', '      - "verify-v*"'])
+  assert.doesNotMatch(yaml, /workflow_dispatch|workflow_call|pull_request|schedule|branches:/)
+  assert.match(yaml, /^\s+if: startsWith\(github\.ref, 'refs\/tags\/verify-v'\)$/m)
+})
+
+test('the publish workflow builds with the pinned verifier, never a local archive', () => {
+  const yaml = read(PUBLISH)
+  assert.doesNotMatch(yaml, /ALEXANDRIA_VERIFY_WASM_ARCHIVE/)
+  assert.match(yaml, /CONTEXT: production/)
+  assert.match(yaml, /npm ci\b/)
+  assert.match(yaml, /node-version-file: "?\.nvmrc"?/)
+})
+
+test('the publish workflow signs the list, attaches it to the release and checks the signature', () => {
+  const yaml = read(PUBLISH)
+  assert.match(yaml, /id-token: write/)
+  assert.match(yaml, /cosign sign-blob/)
+  assert.match(yaml, /cosign verify-blob/)
+  assert.match(yaml, /build-files\.json\.sigstore\.json/)
+  assert.match(yaml, /gh release create/)
+})
+
+test('the deploy token is named in the publish workflow only, inside its protected environment', () => {
+  const holders = workflows.filter(name => /NETLIFY_AUTH_TOKEN|secrets\.NETLIFY/.test(read(name)))
+  assert.deepEqual(holders, [PUBLISH])
+  assert.match(read(PUBLISH), /^\s+environment: verifier-production$/m)
+})
+
+test('CI builds the verifier site twice in clean runners and compares the lists', () => {
+  const yaml = read('ci.yml')
+  assert.match(yaml, /repeatable:/)
+  assert.match(yaml, /node scripts\/build-files\.mjs compare/)
+})

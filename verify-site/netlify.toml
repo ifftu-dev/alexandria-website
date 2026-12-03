@@ -1,6 +1,12 @@
-# The verifier host. A separate Netlify project builds this repository with
-# its base directory set to `verify-site`, so Netlify reads this file and not
-# the marketing site's netlify.toml: no functions, no form handlers, no plugins.
+# The verifier host. A separate Netlify project, deployed only by the tag
+# workflow (.github/workflows/verifier-publish.yml), which builds this
+# repository with ALEXANDRIA_SITE=verifier, signs the file list and uploads
+# verify-site/dist with a token held as a GitHub secret. The project is not
+# linked to the repository, and `ignore` cancels any build Netlify starts on
+# its own, so nothing else publishes it. No functions, form handlers or plugins.
+#
+# The deploy runs from this directory, so the CLI reads this file and not the
+# marketing site's netlify.toml.
 #
 # Every response header comes from `dist/_headers`, written by
 # scripts/finish-output.mjs, so the policy is set in one place and tested
@@ -9,8 +15,8 @@
 # docs/deployment.md has the setup.
 
 [build]
-  command = "cd .. && npm ci && npm run generate"
   publish = "dist"
+  ignore = "exit 0"
 
 [build.environment]
   NODE_VERSION = "22.23.4"
