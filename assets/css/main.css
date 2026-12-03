@@ -81,7 +81,7 @@
 @font-face {
   font-family: 'Newsreader Fallback Times';
   src: local('Liberation Serif'), local('Times New Roman'), local('Times');
-  size-adjust: 100%;
+  size-adjust: 97.5%;
   ascent-override: 96%;
   descent-override: 26%;
   line-gap-override: 0%;
@@ -90,7 +90,7 @@
   font-family: 'Newsreader Fallback Times';
   font-style: italic;
   src: local('Liberation Serif Italic'), local('Times New Roman Italic'), local('Times Italic');
-  size-adjust: 89%;
+  size-adjust: 80.3%;
   ascent-override: 96%;
   descent-override: 26%;
   line-gap-override: 0%;
