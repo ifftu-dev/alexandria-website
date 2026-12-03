@@ -9,7 +9,7 @@ import { createServer } from 'node:http'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { readRules, served } from './netlify-headers.mjs'
+import { readRules, served } from '../scripts/netlify-headers.mjs'
 
 // `dist/`, or the directory in SERVE_DIST (verify-site/dist for the verifier site).
 const DIST = fileURLToPath(new URL(`../${process.env.SERVE_DIST ?? 'dist'}/`, import.meta.url))

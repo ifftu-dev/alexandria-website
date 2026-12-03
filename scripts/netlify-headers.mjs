@@ -1,5 +1,5 @@
 /**
- * Read `dist/_headers` the way Netlify serves it: every rule whose path matches
+ * Read a `_headers` file the way Netlify serves it: every rule whose path matches
  * applies, and where two set the same header the LAST match wins. That is what
  * production shows for `/_nuxt/builds/latest.json` (see scripts/order-headers.mjs),
  * and it is the rule the per-page policy relies on.

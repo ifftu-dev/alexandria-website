@@ -44,6 +44,7 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { FILE_LIST, FILE_LIST_BUNDLE, FILE_LIST_FORMAT } from './build-files.mjs'
+import { readRules, served } from './netlify-headers.mjs'
 import { sha256 } from './sha256.mjs'
 import { inlineScriptHashes, verifierHeaders } from './site-target.mjs'
 
@@ -257,7 +258,6 @@ export function networkFetch({ origin, token }) {
  * way Netlify reads it. `/verify` serves `site/verify.html`.
  */
 export async function fixtureFetch({ dir, origin, repo }) {
-  const { readRules, served } = await import('../tests/netlify-headers.mjs')
   const rules = readRules(join(dir, 'site', '_headers'))
   const releases = `https://api.github.com/repos/${repo}/releases?per_page=100`
   const downloads = `https://github.com/${repo}/releases/download/`

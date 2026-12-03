@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { readRules, served } from '../netlify-headers.mjs'
+import { readRules, served } from '../../scripts/netlify-headers.mjs'
 
 const DIST = fileURLToPath(new URL('../../verify-site/dist/', import.meta.url))
 assert.ok(existsSync(join(DIST, '_headers')), 'no verify-site/dist/_headers: run `ALEXANDRIA_SITE=verifier NETLIFY=true npm run generate` first')
