@@ -254,7 +254,7 @@ const waitlist = useWaitlist()
             Learners do not pay to learn, hold a credential or prove it. Organizations fund the
             coordination around those rights — review queues, integrations, managed programs and support.
           </p>
-          <NuxtLink to="/cloud" class="chev">See how Alexandria Cloud funds the core <i>›</i></NuxtLink>
+          <NuxtLink to="/cloud" class="plausible-event-name=Nav-Cloud chev">See how Alexandria Cloud funds the core <i>›</i></NuxtLink>
         </div>
         <div class="structure-facts">
           <article><b>Learners pay nothing</b><span>Learning, assessment and portable credentials stay in the free app.</span></article>
