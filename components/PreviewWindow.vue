@@ -167,22 +167,26 @@ defineExpose({ full, openFull, closeFull })
    makes the rendered width exactly the window's. Inline, the steps go all the
    way down to a phone, where the window is a thumbnail of the desktop layout.
    In the full view, below 900px is the app's own mobile layout at 1:1. The
-   wider steps name both modes so they outrank the inline ones. */
-@container pw (min-width: 1px) { .pw-window.is-inline .pw-frame { zoom: 0.24; width: calc(100cqw / 0.24); height: calc(100% / 0.24); } }
-@container pw (min-width: 300px) { .pw-window.is-inline .pw-frame { zoom: 0.25; width: calc(100cqw / 0.25); height: calc(100% / 0.25); } }
-@container pw (min-width: 330px) { .pw-window.is-inline .pw-frame { zoom: 0.28; width: calc(100cqw / 0.28); height: calc(100% / 0.28); } }
-@container pw (min-width: 360px) { .pw-window.is-inline .pw-frame { zoom: 0.3; width: calc(100cqw / 0.3); height: calc(100% / 0.3); } }
-@container pw (min-width: 420px) { .pw-window.is-inline .pw-frame { zoom: 0.35; width: calc(100cqw / 0.35); height: calc(100% / 0.35); } }
-@container pw (min-width: 480px) { .pw-window.is-inline .pw-frame { zoom: 0.4; width: calc(100cqw / 0.4); height: calc(100% / 0.4); } }
-@container pw (min-width: 560px) { .pw-window.is-inline .pw-frame { zoom: 0.47; width: calc(100cqw / 0.47); height: calc(100% / 0.47); } }
-@container pw (min-width: 660px) { .pw-window.is-inline .pw-frame { zoom: 0.55; width: calc(100cqw / 0.55); height: calc(100% / 0.55); } }
-@container pw (min-width: 760px) { .pw-window.is-inline .pw-frame { zoom: 0.64; width: calc(100cqw / 0.64); height: calc(100% / 0.64); } }
-@container pw (min-width: 840px) { .pw-window.is-inline .pw-frame { zoom: 0.7; width: calc(100cqw / 0.7); height: calc(100% / 0.7); } }
-@container pw (min-width: 900px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.72; width: calc(100cqw / 0.72); height: calc(100% / 0.72); } }
-@container pw (min-width: 1000px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.8; width: calc(100cqw / 0.8); height: calc(100% / 0.8); } }
-@container pw (min-width: 1100px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.87; width: calc(100cqw / 0.87); height: calc(100% / 0.87); } }
-@container pw (min-width: 1200px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.94; width: calc(100cqw / 0.94); height: calc(100% / 0.94); } }
-@container pw (min-width: 1300px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 1; width: 100%; height: 100%; } }
+   wider steps name both modes so they outrank the inline ones.
+   Height stays 100%: Chrome and Safari resolve a zoomed box's percentage
+   height in its own zoomed units already, so dividing it too makes the frame
+   a step taller than the window and cuts off its bottom. Widths in `cqw` come
+   from the unzoomed container, so those do need dividing. */
+@container pw (min-width: 1px) { .pw-window.is-inline .pw-frame { zoom: 0.24; width: calc(100cqw / 0.24); } }
+@container pw (min-width: 300px) { .pw-window.is-inline .pw-frame { zoom: 0.25; width: calc(100cqw / 0.25); } }
+@container pw (min-width: 330px) { .pw-window.is-inline .pw-frame { zoom: 0.28; width: calc(100cqw / 0.28); } }
+@container pw (min-width: 360px) { .pw-window.is-inline .pw-frame { zoom: 0.3; width: calc(100cqw / 0.3); } }
+@container pw (min-width: 420px) { .pw-window.is-inline .pw-frame { zoom: 0.35; width: calc(100cqw / 0.35); } }
+@container pw (min-width: 480px) { .pw-window.is-inline .pw-frame { zoom: 0.4; width: calc(100cqw / 0.4); } }
+@container pw (min-width: 560px) { .pw-window.is-inline .pw-frame { zoom: 0.47; width: calc(100cqw / 0.47); } }
+@container pw (min-width: 660px) { .pw-window.is-inline .pw-frame { zoom: 0.55; width: calc(100cqw / 0.55); } }
+@container pw (min-width: 760px) { .pw-window.is-inline .pw-frame { zoom: 0.64; width: calc(100cqw / 0.64); } }
+@container pw (min-width: 840px) { .pw-window.is-inline .pw-frame { zoom: 0.7; width: calc(100cqw / 0.7); } }
+@container pw (min-width: 900px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.72; width: calc(100cqw / 0.72); } }
+@container pw (min-width: 1000px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.8; width: calc(100cqw / 0.8); } }
+@container pw (min-width: 1100px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.87; width: calc(100cqw / 0.87); } }
+@container pw (min-width: 1200px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.94; width: calc(100cqw / 0.94); } }
+@container pw (min-width: 1300px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 1; width: 100%; } }
 
 /* ── Inline: a window that never scrolls ── */
 .pw-window.is-inline { aspect-ratio: 16 / 10; max-height: 780px; }
