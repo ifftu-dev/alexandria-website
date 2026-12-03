@@ -6,8 +6,10 @@
  * (utils/verifierBuild.ts). The file list, `/build-files.json`, names every
  * file the build published with its SHA-256; it cannot be compiled into the
  * page it lists, so the page fetches it from its own origin and shows the
- * first characters of its hash, with the full value on request. Local and
- * preview builds serve no list, and the hash is left out.
+ * first characters of its hash, with the full value on request. Every
+ * verifier site build serves one; the marketing site's own build of the page
+ * has none, and the hash is left out. The verifier file you keep carries the
+ * hash of its release's list instead (verify-site/kept/source.ts).
  *
  * Pure apart from the `fetch` it is given, so tests stub it.
  */

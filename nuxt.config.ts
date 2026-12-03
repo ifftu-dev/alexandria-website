@@ -97,7 +97,7 @@ export default defineNuxtConfig({
   // With srcDir at the repo root, the build output sits *inside* the watched
   // tree — so `nuxt dev` reloads on its own artefacts and, worse, can end up
   // serving them instead of the source it just recompiled.
-  ignore: ['dist/**', '.netlify/**', 'verify-site/dist/**'],
+  ignore: ['dist/**', '.netlify/**', 'verify-site/dist/**', 'verify-site/kept/dist/**', 'verify-site/kept/.vite/**'],
 
   devtools: { enabled: true },
 

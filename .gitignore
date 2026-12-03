@@ -32,3 +32,6 @@ deno.lock
 # Verifier site build (ALEXANDRIA_SITE=verifier) and its staged public files
 /verify-site/dist/
 /verify-site/.public/
+# The verifier file you keep (npm run build:kept-file) and Vite's output for it
+/verify-site/kept/dist/
+/verify-site/kept/.vite/

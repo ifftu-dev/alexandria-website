@@ -171,3 +171,38 @@ export function verifierHeaders(scriptHashes) {
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   }
 }
+
+/** The verifier file you keep: built by scripts/kept-file.mjs into this directory. */
+export const KEPT_FILE_DIR = 'verify-site/kept/dist'
+export const KEPT_FILE_NAME = 'alexandria-verifier.html'
+
+/**
+ * The policy the verifier file you keep carries in a `<meta>` tag, since a
+ * file opened from disk gets no response headers. Everything the page needs is
+ * inside the file, so nothing is fetched from anywhere:
+ *
+ * - Scripts: the file's own inline scripts by hash, `'wasm-unsafe-eval'` to
+ *   compile the verifier's WebAssembly, and `blob:`, because the verifier's
+ *   JavaScript glue is run from its checked bytes through a blob URL the page
+ *   makes itself (verify-site/kept/embedded.ts).
+ * - Styles, images and fonts are inline or `data:` URLs.
+ * - One connection: the DNS-over-HTTPS resolver for an organisation lookup.
+ *   Without a network it fails, and the result says the organisation was not
+ *   checked.
+ * - `frame-ancestors` has no effect in a `<meta>` policy, so it is left out.
+ */
+export function keptFilePolicy(scriptHashes) {
+  const hashes = [...new Set(scriptHashes)].sort()
+  return [
+    "default-src 'none'",
+    ["script-src 'wasm-unsafe-eval' blob:", ...hashes].join(' '),
+    "style-src 'unsafe-inline'",
+    'img-src data:',
+    'font-src data:',
+    `connect-src ${DOH_ORIGIN}`,
+    "manifest-src 'none'",
+    "worker-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ')
+}

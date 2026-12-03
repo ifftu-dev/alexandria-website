@@ -38,7 +38,7 @@ test('the list hash is the SHA-256 of /build-files.json from the page\'s own ori
   assert.equal(BUILD_FILES_PATH, '/build-files.json')
 })
 
-test('no list (local or preview build) or a failed fetch leaves the hash out', async () => {
+test('no list (the marketing site\'s build of the page) or a failed fetch leaves the hash out', async () => {
   assert.equal(await buildFilesHash({ fetch: async () => new Response('Not found', { status: 404 }) }), null)
   assert.equal(await buildFilesHash({ fetch: async () => { throw new TypeError('offline') } }), null)
 })

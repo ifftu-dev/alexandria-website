@@ -1,4 +1,4 @@
-// Types for scripts/site-target.mjs, which nuxt.config.ts imports.
+// Types for scripts/site-target.mjs, which nuxt.config.ts and verify-site/kept/vite.config.ts import.
 export const SITE_ENV: 'ALEXANDRIA_SITE'
 export const VERIFIER_SITE: 'verifier'
 export const VERIFY_ORIGIN_ENV: 'ALEXANDRIA_VERIFY_ORIGIN'
@@ -12,3 +12,6 @@ export function siteTarget(env?: Record<string, string | undefined>): { verifier
 export function verifyRedirectRules(origin: string): string
 export function verifierRedirectRules(): string
 export function stageVerifierPublic(root: string): string
+export const KEPT_FILE_DIR: string
+export const KEPT_FILE_NAME: string
+export function keptFilePolicy(scriptHashes: string[]): string
