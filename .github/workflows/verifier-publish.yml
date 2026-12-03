@@ -50,12 +50,16 @@ jobs:
       - run: npm ci
 
       # CONTEXT=production makes scripts/fetch-verifier.mjs refuse a local
-      # archive, so the build always uses the pinned release.
+      # archive, so the build always uses the pinned release. The repository
+      # variable ALEXANDRIA_VERIFY_ORIGIN, once the verifier's address serves,
+      # makes the page name that address as its canonical link; a rebuild of
+      # the tag passes the same value (rebuild-verifier.mjs --origin).
       - name: Build the verifier site
         run: npm run generate:verifier
         env:
           NETLIFY: "true"
           CONTEXT: production
+          ALEXANDRIA_VERIFY_ORIGIN: ${{ vars.ALEXANDRIA_VERIFY_ORIGIN }}
       - name: Verifier site files, headers, redirects and file list
         run: npm run test:build:verifier
       - run: npx playwright install --with-deps chromium

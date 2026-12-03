@@ -33,13 +33,17 @@ definePageMeta({ layout: 'landing' })
 
 const DESCRIPTION = 'Check an Alexandria credential in your browser with the reference verifier: open a share link, drop a share file or paste a credential. No account, and nothing is sent to this site.'
 
+// The verifier's origin when the build sets ALEXANDRIA_VERIFY_ORIGIN, else
+// this site (scripts/site-target.mjs, verifyPageUrl).
+const { verifyUrl } = useRuntimeConfig().public
+
 useHead({
   title: 'Verify a credential — Alexandria',
   meta: [
     { name: 'description', content: DESCRIPTION },
     { property: 'og:title', content: 'Verify a credential — Alexandria' },
     { property: 'og:description', content: DESCRIPTION },
-    { property: 'og:url', content: 'https://alexandria.ifftu.dev/verify' },
+    { property: 'og:url', content: verifyUrl },
     { property: 'og:image', content: 'https://alexandria.ifftu.dev/og/verify.jpg' },
     { property: 'og:image:alt', content: 'Verify — check an Alexandria credential yourself, in your browser.' },
     { name: 'twitter:image', content: 'https://alexandria.ifftu.dev/og/verify.jpg' },
@@ -47,7 +51,7 @@ useHead({
     { name: 'twitter:title', content: 'Verify a credential — Alexandria' },
     { name: 'twitter:description', content: DESCRIPTION },
   ],
-  link: [{ rel: 'canonical', href: 'https://alexandria.ifftu.dev/verify' }],
+  link: [{ rel: 'canonical', href: verifyUrl }],
   // Read a share link's fragment and clear it from the address before any
   // other script runs (utils/shareFragment.ts).
   script: [{ key: 'share-fragment', tagPriority: 'critical', innerHTML: SHARE_FRAGMENT_SCRIPT }],

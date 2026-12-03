@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { NuxtPage } from 'nuxt/schema'
-import { SITE_ORIGIN, VERIFIER_PUBLIC_DIR, VERIFY_PATH, siteTarget, stageVerifierPublic } from './scripts/site-target.mjs'
+import { SITE_ORIGIN, VERIFIER_PUBLIC_DIR, VERIFY_PATH, siteTarget, stageVerifierPublic, verifyPageUrl } from './scripts/site-target.mjs'
 import { THEME_SCRIPT } from './utils/themeScript'
 
 // Content security policy, one per page.
@@ -131,7 +131,8 @@ export default defineNuxtConfig({
   }),
 
   runtimeConfig: {
-    public: { siteOrigin: SITE_ORIGIN },
+    // verifyUrl: the verify page's canonical address (verifyPageUrl).
+    public: { siteOrigin: SITE_ORIGIN, verifyUrl: verifyPageUrl(target) },
   },
 
   // Production only: `nuxt dev` serves these headers too, and the site policy's

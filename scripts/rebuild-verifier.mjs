@@ -4,12 +4,15 @@
  * verifier version match; otherwise prints each difference and exits 1.
  *
  *   node scripts/rebuild-verifier.mjs verify-v1.0.0
- *   node scripts/rebuild-verifier.mjs <ref> --list <path-or-url> [--repo <url-or-path>] [--keep]
+ *   node scripts/rebuild-verifier.mjs <ref> --list <path-or-url> [--repo <url-or-path>] [--origin <url>] [--keep]
  *
  * --list   The list to compare with. Default: `build-files.json` from the
  *          GitHub release for the tag.
  * --repo   Where to fetch the source. Default: the public repository. A local
  *          path works too, for checking a commit before tagging it.
+ * --origin The ALEXANDRIA_VERIFY_ORIGIN the release was built with: the
+ *          verifier's own address, once it served when the tag was published.
+ *          It sets the page's canonical link, so a rebuild needs the same value.
  * --keep   Leave the checkout in place and print where it is.
  *
  * The checkout is fetched fresh into a temporary directory and built with
@@ -31,7 +34,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { FILE_LIST, compareFileLists } from './build-files.mjs'
-import { VERIFIER_OUT_DIR } from './site-target.mjs'
+import { VERIFIER_OUT_DIR, VERIFY_ORIGIN_ENV, siteTarget } from './site-target.mjs'
 
 export const PUBLIC_REPO = 'ifftu-dev/alexandria-website'
 export const releaseListUrl = tag => `https://github.com/${PUBLIC_REPO}/releases/download/${tag}/${FILE_LIST}`
@@ -49,7 +52,7 @@ export async function readList(source) {
 const run = (cmd, args, opts) => execFileSync(cmd, args, { stdio: 'inherit', ...opts })
 
 /** Fetch `ref` from `repo` into an empty directory and build the verifier site there. Returns its list. */
-export function cleanBuild({ repo, ref, dir }) {
+export function cleanBuild({ repo, ref, dir, origin = null }) {
   run('git', ['init', '--quiet', dir])
   run('git', ['-C', dir, 'fetch', '--quiet', '--depth', '1', repo, ref])
   run('git', ['-C', dir, '-c', 'advice.detachedHead=false', 'checkout', '--quiet', 'FETCH_HEAD'])
@@ -62,7 +65,8 @@ export function cleanBuild({ repo, ref, dir }) {
   // The checkout's own HEAD names the commit, as `git rev-parse HEAD` does in
   // the tag workflow; nothing from the calling environment overrides it.
   const env = { ...process.env, NETLIFY: 'true' }
-  for (const name of ['COMMIT_REF', 'GITHUB_SHA', 'ALEXANDRIA_SITE', 'ALEXANDRIA_VERIFY_ORIGIN', 'CONTEXT']) delete env[name]
+  for (const name of ['COMMIT_REF', 'GITHUB_SHA', 'ALEXANDRIA_SITE', VERIFY_ORIGIN_ENV, 'CONTEXT']) delete env[name]
+  if (origin) env[VERIFY_ORIGIN_ENV] = origin
   run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, env })
   run('npm', ['run', 'generate:verifier'], { cwd: dir, env })
 
@@ -75,17 +79,19 @@ export async function main(argv = process.argv.slice(2)) {
   const { positionals, values } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { list: { type: 'string' }, repo: { type: 'string' }, keep: { type: 'boolean' } },
+    options: { list: { type: 'string' }, repo: { type: 'string' }, origin: { type: 'string' }, keep: { type: 'boolean' } },
   })
   const [ref] = positionals
-  if (!ref || positionals.length > 1) throw new Error('usage: rebuild-verifier.mjs <tag> [--list <path-or-url>] [--repo <url-or-path>] [--keep]')
+  if (!ref || positionals.length > 1) throw new Error('usage: rebuild-verifier.mjs <tag> [--list <path-or-url>] [--repo <url-or-path>] [--origin <url>] [--keep]')
+  // Checked here, so a malformed value fails before the clone.
+  const origin = values.origin ? siteTarget({ [VERIFY_ORIGIN_ENV]: values.origin }).verifyOrigin : null
   const listSource = values.list ?? releaseListUrl(ref)
   const repo = values.repo ?? `https://github.com/${PUBLIC_REPO}.git`
 
   const published = await readList(listSource)
   const dir = mkdtempSync(join(tmpdir(), 'alexandria-verifier-rebuild-'))
   try {
-    const rebuilt = cleanBuild({ repo, ref, dir })
+    const rebuilt = cleanBuild({ repo, ref, dir, origin })
     const diffs = compareFileLists(published, rebuilt)
     if (diffs.length) {
       console.error(`\nrebuild-verifier: ${ref} rebuilt differently from ${listSource}:`)

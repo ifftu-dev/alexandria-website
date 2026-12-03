@@ -9,6 +9,7 @@ export const VERIFY_PATH: string
 export const VERIFIER_PUBLIC_FILES: string[]
 export const VERIFIER_PUBLIC_DIR: string
 export function siteTarget(env?: Record<string, string | undefined>): { verifier: boolean, outDir: string, verifyOrigin: string | null }
+export function verifyPageUrl(target: { verifyOrigin: string | null }): string
 export function verifyRedirectRules(origin: string): string
 export function verifierRedirectRules(): string
 export function stageVerifierPublic(root: string): string

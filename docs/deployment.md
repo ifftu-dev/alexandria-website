@@ -57,7 +57,7 @@ The same repository builds a second site that holds the verify page, the verifie
 | Variable | Effect |
 |---|---|
 | `ALEXANDRIA_SITE=verifier` | Build the verifier site into `verify-site/dist/` instead of the marketing site into `dist/` |
-| `ALEXANDRIA_VERIFY_ORIGIN` | Marketing site only. When set to the verifier's origin (`https://` and a host, no path), `/verify`, `/verify/` and `/verify.html` answer 301 to `<origin>/verify`. The query is carried over and the browser keeps the fragment, so share links keep working. Unset, there is no redirect and `/verify` is served as before |
+| `ALEXANDRIA_VERIFY_ORIGIN` | The verifier's origin (`https://` and a host, no path). Both sites set the same value. On the marketing site, `/verify`, `/verify/` and `/verify.html` answer 301 to `<origin>/verify`; the query is carried over and the browser keeps the fragment, so share links keep working. On both sites, the verify page's canonical link and `og:url` name `<origin>/verify`. Unset, there is no redirect and the page names the marketing site's `/verify` |
 
 What the verifier build changes:
 
@@ -114,7 +114,7 @@ node scripts/rebuild-verifier.mjs "$TAG"                         # list from the
 node scripts/rebuild-verifier.mjs "$TAG" --list build-files.json # a list you already have
 ```
 
-The script fetches the tag into a clean temporary checkout, runs `npm ci` and `npm run generate:verifier` there, and compares every file hash, the commit and the verifier version. It prints each difference and exits non-zero on any. Use the Node version in that tag's `.nvmrc`; the script warns when it differs. `--repo <path>` builds from a local clone instead, to check a commit before tagging it.
+The script fetches the tag into a clean temporary checkout, runs `npm ci` and `npm run generate:verifier` there, and compares every file hash, the commit and the verifier version. It prints each difference and exits non-zero on any. Use the Node version in that tag's `.nvmrc`; the script warns when it differs. `--repo <path>` builds from a local clone instead, to check a commit before tagging it. A tag published while the repository variable `ALEXANDRIA_VERIFY_ORIGIN` was set rebuilds with the same value: add `--origin https://<verify-host>`.
 
 Two builds of one commit give the same bytes: Nuxt's build id is the commit, the app manifest (which carries a build time) is off, and each payload's prerender time is the commit's time. CI's repeatable-build jobs build every commit twice on clean runners, from different checkout paths, and fail on any difference.
 
@@ -156,7 +156,7 @@ The hosting project, DNS and account settings are the operator's job. In order:
 5. Push a `verify-v*` tag on `main` and wait for the workflow to finish.
 6. Add the `verify` subdomain of the site's domain as the project's custom domain and wait for the managed certificate.
 7. Check the live headers against `npm run test:build:verifier` output, for example `curl --head https://<verify-host>/verify`.
-8. Set `ALEXANDRIA_VERIFY_ORIGIN` to that origin in the marketing project's build environment and redeploy it. `/verify` on the marketing site now redirects.
+8. Set `ALEXANDRIA_VERIFY_ORIGIN` to that origin in the marketing project's build environment and redeploy it. `/verify` on the marketing site now redirects. Set the same value as a repository variable named `ALEXANDRIA_VERIFY_ORIGIN`, which the publish workflow passes to the verifier build, and publish the next `verify-v*` tag so the verifier site names its own address in its canonical link.
 9. Only after that, the app's network profile may name the verifier's address for share links, so no released link points at the marketing site.
 
 ## Managed TLS for form submissions

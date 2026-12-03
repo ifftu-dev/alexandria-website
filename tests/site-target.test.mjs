@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { finishOutput } from '../scripts/finish-output.mjs'
-import { siteTarget } from '../scripts/site-target.mjs'
+import { siteTarget, verifyPageUrl } from '../scripts/site-target.mjs'
 import { follow, parseRedirects } from './netlify-redirects.mjs'
 
 const work = mkdtempSync(join(tmpdir(), 'alexandria-site-target-'))
@@ -61,4 +61,10 @@ test('the build target is chosen by ALEXANDRIA_SITE', () => {
   assert.deepEqual(siteTarget({}), { verifier: false, outDir: 'dist', verifyOrigin: null })
   assert.deepEqual(siteTarget({ ALEXANDRIA_SITE: 'verifier' }), { verifier: true, outDir: 'verify-site/dist', verifyOrigin: null })
   assert.throws(() => siteTarget({ ALEXANDRIA_SITE: 'blog' }), /ALEXANDRIA_SITE/)
+})
+
+test('the verify page names the verifier origin as its address when it is set', () => {
+  assert.equal(verifyPageUrl(siteTarget({ ALEXANDRIA_VERIFY_ORIGIN: ORIGIN })), 'https://verify.example.test/verify')
+  assert.equal(verifyPageUrl(siteTarget({ ALEXANDRIA_SITE: 'verifier', ALEXANDRIA_VERIFY_ORIGIN: ORIGIN })), 'https://verify.example.test/verify')
+  assert.equal(verifyPageUrl(siteTarget({})), 'https://alexandria.ifftu.dev/verify')
 })

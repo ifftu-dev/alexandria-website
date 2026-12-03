@@ -17,7 +17,7 @@ export function useHead(input: { title?: string }): void {
 }
 
 export function useRuntimeConfig() {
-  return { public: { siteOrigin: __ALEXANDRIA_SITE_ORIGIN__ } }
+  return { public: { siteOrigin: __ALEXANDRIA_SITE_ORIGIN__, verifyUrl: `${__ALEXANDRIA_SITE_ORIGIN__}/verify` } }
 }
 
 /**

@@ -10,7 +10,9 @@
  *   ALEXANDRIA_VERIFY_ORIGIN  The verifier site's origin, such as
  *                             `https://verify.example.org`. When set, the
  *                             marketing site's `/verify` redirects there with its
- *                             path, query and fragment. Unset, no redirect.
+ *                             path, query and fragment, and on both sites the
+ *                             verify page names it in its canonical link.
+ *                             Unset, no redirect.
  *
  * nuxt.config.ts and the scripts around `nuxt generate` read the target from
  * here, so the names and the output directory are written down once.
@@ -58,6 +60,15 @@ export function siteTarget(env = process.env) {
     outDir: verifier ? VERIFIER_OUT_DIR : SITE_OUT_DIR,
     verifyOrigin: origin ? parseOrigin(origin) : null,
   }
+}
+
+/**
+ * The verify page's own address, for its canonical link and `og:url`: on the
+ * verifier origin when ALEXANDRIA_VERIFY_ORIGIN is set (for both sites, so
+ * they agree), otherwise on the marketing site.
+ */
+export function verifyPageUrl(target) {
+  return `${target.verifyOrigin ?? SITE_ORIGIN}${VERIFY_PATH}`
 }
 
 /**
