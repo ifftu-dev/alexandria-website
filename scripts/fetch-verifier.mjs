@@ -12,6 +12,12 @@
  * checked, against the `<archive>.sha256` file beside it, which shows only that
  * the file is intact. So it is refused when Netlify's `CONTEXT` is `production`.
  *
+ * After installing, it writes `verifier.build.json` (gitignored): the verifier
+ * version, the site's commit and the SHA-256 of each file the page runs. The
+ * build compiles it into /verify (utils/verifierBuild.ts), which checks the
+ * served files against it before running them and shows the version and commit
+ * under Details.
+ *
  * Runs before `nuxt generate` (package.json). Any failure exits non-zero, so a
  * placeholder pin, a missing asset or a checksum mismatch stops the build.
  */
@@ -30,6 +36,7 @@ export const REQUIRED = ['alexandria_verify_wasm.js', 'alexandria_verify_wasm_bg
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const PIN_FILE = join(ROOT, 'verifier.pin.json')
 export const OUT_DIR = join(ROOT, 'public', 'verifier')
+export const STAMP_FILE = join(ROOT, 'verifier.build.json')
 
 export const assetName = version => `alexandria-verify-wasm-${version}.tar.gz`
 export const assetUrl = version =>
@@ -110,6 +117,32 @@ export function installArchive({ archive, expected, outDir = OUT_DIR }) {
   }
 }
 
+/**
+ * What /verify is built with: the verifier version, the site's commit, and the
+ * SHA-256 of each file the page runs (REQUIRED), read from the installed copy.
+ */
+export function buildStamp({ dir = OUT_DIR, version, commit }) {
+  const files = Object.fromEntries(REQUIRED.map(name => [name, sha256Of(join(dir, name))]))
+  return { version, commit, files }
+}
+
+/** The commit being built: Netlify's `COMMIT_REF`, GitHub's `GITHUB_SHA`, else `git rev-parse HEAD`, else null. */
+export function sourceCommit(env = process.env) {
+  if (env.COMMIT_REF) return env.COMMIT_REF
+  if (env.GITHUB_SHA) return env.GITHUB_SHA
+  try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null }
+  catch { return null }
+}
+
+/** The version in a local archive's file name, as the release names it. */
+export function localVersion(archive) {
+  return /alexandria-verify-wasm-(\d+\.\d+\.\d+[^/]*?)\.tar\.gz$/.exec(archive)?.[1] ?? null
+}
+
+function writeStamp(version, env) {
+  writeFileSync(STAMP_FILE, `${JSON.stringify(buildStamp({ version, commit: sourceCommit(env) }), null, 2)}\n`)
+}
+
 async function download(url, to) {
   const res = await fetch(url, { redirect: 'follow' })
   if (!res.ok) throw new Error(`GET ${url} answered ${res.status}`)
@@ -126,6 +159,7 @@ export async function main(env = process.env) {
   if (local) {
     const expected = readChecksumFile(`${local}.sha256`)
     installArchive({ archive: local, expected })
+    writeStamp(localVersion(local) ?? 'local', env)
     console.warn(`fetch-verifier: installed LOCAL archive ${local} (${expected}) from ${ENV_ARCHIVE}, not the pinned release`)
     return
   }
@@ -136,6 +170,7 @@ export async function main(env = process.env) {
     const archive = join(work, assetName(version))
     await download(assetUrl(version), archive)
     installArchive({ archive, expected: sha256 })
+    writeStamp(version, env)
     console.log(`fetch-verifier: installed ${assetName(version)} (${sha256})`)
   }
   finally {
