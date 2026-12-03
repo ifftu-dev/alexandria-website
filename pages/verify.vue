@@ -14,15 +14,20 @@
  * otherwise the page gives no answer and offers other ways to check
  * (components/VerifierUnavailable.vue). Under each verdict's Details, “Checked
  * by” names the build (utils/checkedBy.ts).
+ *
+ * The verifier, the file-list hash and the sample come from utils/verifySource.ts:
+ * this origin on the site, the file itself in the verifier file you keep
+ * (verify-site/kept/).
  */
 import { SHARE_FRAGMENT_SCRIPT, takeShareFragment } from '~/utils/shareFragment'
-import { buildFilesHash, checkedBy } from '~/utils/checkedBy'
+import { checkedBy } from '~/utils/checkedBy'
 import type { CheckedBy } from '~/utils/checkedBy'
 import { checkCredential } from '~/utils/credentialCheck'
 import type { CheckResult } from '~/utils/credentialCheck'
 import { verdictCounts } from '~/utils/verdict'
 import { VERIFIER_BUILD } from '~/utils/verifierBuild'
 import { VERIFY_DOCS } from '~/utils/verifyDocs'
+import { verifySource } from '~/utils/verifySource'
 
 definePageMeta({ layout: 'landing' })
 
@@ -88,7 +93,7 @@ async function check(text: string, source: Source) {
 }
 
 function loadVerifier() {
-  return loadVerifierModule({ expected: VERIFIER_BUILD?.files ?? null })
+  return verifySource.loadVerifier()
 }
 
 const views = computed(() => (result.value?.ok ? result.value.views : []))
@@ -103,7 +108,7 @@ onMounted(() => {
   window.addEventListener('hashchange', onHashChange)
   if (VERIFIER_BUILD) {
     const stamp = VERIFIER_BUILD
-    void buildFilesHash({ fetch: url => fetch(url) }).then((hash) => {
+    void verifySource.listHash().then((hash) => {
       if (hash) build.value = checkedBy(stamp, hash)
     })
   }
@@ -121,8 +126,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
  * suspension lists, all signed with a test key published with the vectors.
  */
 async function loadSample() {
-  const res = await fetch('/sample-share.json')
-  input.value = JSON.stringify(await res.json(), null, 2)
+  input.value = JSON.stringify(await verifySource.sample(), null, 2)
   await check(input.value, 'sample')
 }
 
