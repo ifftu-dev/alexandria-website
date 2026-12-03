@@ -74,7 +74,7 @@ const received = [
 const practice = [
   { t: 'We cannot recover your identity', b: 'This is the honest cost of the design. If you lose every device holding your key and have no backup, we have no way to restore it, because we never had it. The app will nag you to make a backup, and you should.' },
   { t: 'A credential you shared stays shared', b: 'Once you reveal a credential to an employer, they hold a copy that verifies on its own. You can stop sharing going forward; you cannot un-give what was given. Appeal evidence is the one thing that works the other way — it lives on their server rather than in their hands, so asking for it back actually removes it, and your device keeps asking until it does.' },
-  { t: 'Institutions you join set their own terms', b: 'If you enroll in a classroom run by a school or employer, what you submit there is visible to them under their policy, not ours. The app tells you when you are entering such a space.' },
+  { t: 'Institutions you join set their own terms', b: 'If you enroll in a classroom run by a school or employer, what you submit there is visible to them under their policy, not ours. The app tells you when you are entering such a space.', planned: 'Classroom submissions planned' },
   { t: 'Deleting is local, and real', b: 'Removing the app removes your data, because that is where it lived. To remove a waiting-list address or an inquiry from our side, email us and we will delete it.' },
 ]
 </script>
@@ -128,6 +128,7 @@ const practice = [
         <article v-for="p in practice" :key="p.t" class="pv-card">
           <h3>{{ p.t }}</h3>
           <p>{{ p.b }}</p>
+          <StatusChip v-if="p.planned" class="pv-card-chip" state="planned" :label="p.planned" />
         </article>
       </div>
     </section>
@@ -193,6 +194,7 @@ const practice = [
 .pv-cards { display: grid; gap: 16px; }
 @media (min-width: 780px) { .pv-cards { grid-template-columns: 1fr 1fr; } }
 .pv-card { border: 1px solid rgb(var(--color-border)); border-radius: 14px; padding: 20px; background: rgb(var(--color-card)); }
+.pv-card-chip { margin-top: 12px; }
 .pv-card h3 { margin: 0 0 8px; font-size: 15.5px; letter-spacing: -0.01em; }
 .pv-card p { margin: 0; font-size: 14px; line-height: 1.65; color: rgb(var(--color-muted-foreground)); }
 

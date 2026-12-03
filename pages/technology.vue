@@ -82,7 +82,9 @@ const skillRows = [
 
 const people = [
   { t: 'Live tutoring, device to device', b: 'Video, audio and screen-share connect learner and mentor directly. No call runs through a company, and none is recorded by one.' },
-  { t: 'Classrooms, invite-only', b: 'A teacher’s own contained space, organized into channels — announcements, questions, assignments, showcase. You decide who is in it.' },
+  // Classrooms with channels, join requests and calls are in the app; setting
+  // and handing in work is not yet, so the card says which part is to come.
+  { t: 'Classrooms, invite-only', b: 'A teacher’s own contained space, organized into channels — announcements, questions, assignments, showcase. You decide who is in it.', planned: 'Assignments planned' },
   { t: 'Reputation without stars', b: 'Instructors are scored on measured impact on learners, per skill, with confidence bounds — wider bars mean less evidence. There is no global score anywhere.' },
 ]
 
@@ -254,6 +256,8 @@ const platforms = [
             The map is maintained by the people who hold the skills, not by us. Changes go draft →
             committee → public vote, and only people with proven expertise in that subject get a vote
             on it. Not money, not seniority.
+            <!-- Roadmap: the app has no proposals or voting yet. -->
+            <StatusChip state="planned" />
           </p>
         </div>
 
@@ -277,6 +281,7 @@ const platforms = [
         <article v-for="p in people" :key="p.t" class="t-card">
           <h3>{{ p.t }}</h3>
           <p>{{ p.b }}</p>
+          <StatusChip v-if="p.planned" class="t-card-chip" state="planned" :label="p.planned" />
         </article>
       </div>
     </section>
@@ -360,6 +365,7 @@ const platforms = [
 @media (min-width: 820px) { .t-cards-4 { grid-template-columns: repeat(4, 1fr); } }
 .t-card { border: 1px solid rgb(var(--color-border)); border-radius: 14px; padding: 20px; background: rgb(var(--color-card)); }
 .t-card h3 { margin: 0 0 8px; font-size: 15.5px; letter-spacing: -0.01em; }
+.t-card-chip { margin-top: 12px; }
 .t-card p { margin: 0; font-size: 14px; line-height: 1.65; color: rgb(var(--color-muted-foreground)); }
 
 .t-panel { border: 1px solid rgb(var(--color-border)); border-radius: 14px; padding: 20px; background: rgb(var(--color-card)); }
