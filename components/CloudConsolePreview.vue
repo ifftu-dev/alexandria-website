@@ -328,7 +328,8 @@ onBeforeUnmount(() => {
 /* Each step keeps the laid-out width at or above 1180px; dividing by the zoom
    makes the rendered width exactly the window's. Inline, the steps go all the
    way down to a phone, where the window is a thumbnail of the desktop layout.
-   In the full view, below 900px is the console's own mobile layout at 1:1. */
+   In the full view, below 900px is the console's own mobile layout at 1:1.
+   The wider steps name `.cloud-console` so they outrank the inline ones. */
 @container ccw (min-width: 1px) { .is-inline .cc-frame { zoom: 0.24; width: calc(100cqw / 0.24); height: calc(100% / 0.24); } }
 @container ccw (min-width: 300px) { .is-inline .cc-frame { zoom: 0.25; width: calc(100cqw / 0.25); height: calc(100% / 0.25); } }
 @container ccw (min-width: 330px) { .is-inline .cc-frame { zoom: 0.28; width: calc(100cqw / 0.28); height: calc(100% / 0.28); } }
@@ -339,11 +340,11 @@ onBeforeUnmount(() => {
 @container ccw (min-width: 660px) { .is-inline .cc-frame { zoom: 0.55; width: calc(100cqw / 0.55); height: calc(100% / 0.55); } }
 @container ccw (min-width: 760px) { .is-inline .cc-frame { zoom: 0.64; width: calc(100cqw / 0.64); height: calc(100% / 0.64); } }
 @container ccw (min-width: 840px) { .is-inline .cc-frame { zoom: 0.7; width: calc(100cqw / 0.7); height: calc(100% / 0.7); } }
-@container ccw (min-width: 900px) { .cc-frame { zoom: 0.72; width: calc(100cqw / 0.72); height: calc(100% / 0.72); } }
-@container ccw (min-width: 1000px) { .cc-frame { zoom: 0.8; width: calc(100cqw / 0.8); height: calc(100% / 0.8); } }
-@container ccw (min-width: 1100px) { .cc-frame { zoom: 0.87; width: calc(100cqw / 0.87); height: calc(100% / 0.87); } }
-@container ccw (min-width: 1200px) { .cc-frame { zoom: 0.94; width: calc(100cqw / 0.94); height: calc(100% / 0.94); } }
-@container ccw (min-width: 1300px) { .cc-frame { zoom: 1; width: 100%; height: 100%; } }
+@container ccw (min-width: 900px) { .cloud-console .cc-frame { zoom: 0.72; width: calc(100cqw / 0.72); height: calc(100% / 0.72); } }
+@container ccw (min-width: 1000px) { .cloud-console .cc-frame { zoom: 0.8; width: calc(100cqw / 0.8); height: calc(100% / 0.8); } }
+@container ccw (min-width: 1100px) { .cloud-console .cc-frame { zoom: 0.87; width: calc(100cqw / 0.87); height: calc(100% / 0.87); } }
+@container ccw (min-width: 1200px) { .cloud-console .cc-frame { zoom: 0.94; width: calc(100cqw / 0.94); height: calc(100% / 0.94); } }
+@container ccw (min-width: 1300px) { .cloud-console .cc-frame { zoom: 1; width: 100%; height: 100%; } }
 
 /* ── Inline: a window that never scrolls ── */
 .cloud-console.is-inline { aspect-ratio: 16 / 10; max-height: 780px; }
@@ -391,6 +392,9 @@ onBeforeUnmount(() => {
 .cc-overlay-close:hover { background: rgb(255 255 255 / 0.26); }
 .cc-overlay-close kbd { padding: 1px 5px; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 400; }
 .cloud-console.is-full { flex: 1; min-height: 0; box-shadow: 0 30px 90px -20px rgb(0 0 0 / 0.6); }
+/* A laptop's width at most: on a large screen the console would otherwise
+   stretch edge to edge, much wider than anybody keeps it. */
+.cc-overlay > .cc-overlay-bar, .cloud-console.is-full { box-sizing: border-box; width: 100%; max-width: 1440px; margin-inline: auto; }
 @media (max-width: 640px) {
   .cc-overlay { gap: 0; padding: 0; }
   .cc-overlay-bar { padding: 8px 8px 8px 16px; background: rgb(8 12 28 / 0.9); }
