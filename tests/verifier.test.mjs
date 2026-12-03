@@ -6,8 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { after, test } from 'node:test'
-import ts from 'typescript'
-import { REQUIRED, installArchive, main, readChecksumFile, readPin } from '../scripts/fetch-verifier.mjs'
+import { REQUIRED, buildStamp, installArchive, localVersion, main, readChecksumFile, readPin, sourceCommit } from '../scripts/fetch-verifier.mjs'
 import { newerRelease } from '../scripts/check-verifier-release.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -48,6 +47,28 @@ test('a matching archive is unpacked; a mismatch fails and leaves the output alo
     /checksum mismatch/,
   )
   assert.equal(existsSync(bad.outDir), false)
+})
+
+test('the build stamp holds the version, the commit and the hash of each file the page runs', () => {
+  const good = archive({ ...complete(), 'LICENSE-MIT': 'mit' })
+  installArchive({ archive: good.file, expected: good.digest, outDir: good.outDir })
+  const stamp = buildStamp({ dir: good.outDir, version: '0.12.0-alpha', commit: 'c'.repeat(40) })
+  assert.equal(stamp.version, '0.12.0-alpha')
+  assert.equal(stamp.commit, 'c'.repeat(40))
+  // Known digests of the fixture bodies, computed independently with sha256sum.
+  assert.deepEqual(stamp.files, {
+    'alexandria_verify_wasm.js': 'ef671a89920cea0556b45374c2864ea87f482cef6ed1625a5dfad61b8d6f8373',
+    'alexandria_verify_wasm_bg.wasm': '2c5e8cb4931aaa20c7acc6e5320c4578e15813df97926a89ad3237a91b05d7dd',
+    'trust.json': '1c5ce0ba8dbb2daa215b5f567cc83ec19b85f47277a9989e47bd7ff50ac77683',
+  }, 'only the files the page runs')
+})
+
+test('the commit comes from the build environment, else from git', () => {
+  assert.equal(sourceCommit({ COMMIT_REF: 'a'.repeat(40) }), 'a'.repeat(40))
+  assert.equal(sourceCommit({ GITHUB_SHA: 'b'.repeat(40) }), 'b'.repeat(40))
+  assert.match(sourceCommit({}) ?? '', /^[0-9a-f]{40}$/, 'this checkout is a git repository')
+  assert.equal(localVersion('/x/alexandria-verify-wasm-0.11.2-alpha.tar.gz'), '0.11.2-alpha')
+  assert.equal(localVersion('/x/verifier.tgz'), null)
 })
 
 test('an archive missing a file or carrying a link is refused', () => {
@@ -136,25 +157,19 @@ test('every link to /verify is a full page load', () => {
 })
 
 test('the verifier module loads through loadVerifierModule', { skip: !existsSync(join(ROOT, 'public/verifier/trust.json')) && 'run npm run fetch:verifier first' }, async (t) => {
-  // Transpile the composable on its own; it has no Nuxt imports by design.
-  const dir = mkdtempSync(join(work, 'composable-'))
-  writeFileSync(join(dir, 'package.json'), '{"type":"module"}')
-  const out = join(dir, 'useVerifierModule.js')
-  writeFileSync(out, ts.transpileModule(read('composables/useVerifierModule.ts'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-  }).outputText)
   // Node's fetch has no file: scheme; serve the unpacked archive from disk.
   const realFetch = globalThis.fetch
   t.mock.method(globalThis, 'fetch', async (input) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     if (url.protocol !== 'file:') return realFetch(input)
-    const type = url.pathname.endsWith('.wasm') ? 'application/wasm' : 'application/json'
-    return new Response(readFileSync(url), { headers: { 'content-type': type } })
+    return new Response(readFileSync(url))
   })
-  const { loadVerifierModule } = await import(pathToFileURL(out).href)
-  const base = pathToFileURL(join(ROOT, 'public/verifier/')).href
-  const verifier = await loadVerifierModule(base)
-  assert.equal(verifier, await loadVerifierModule(base), 'loaded once and shared')
+  const { loadVerifierModule } = await import('../composables/useVerifierModule.ts')
+  const dir = join(ROOT, 'public/verifier')
+  const base = pathToFileURL(`${dir}/`).href
+  const { files: expected } = buildStamp({ dir, version: 'test', commit: null })
+  const verifier = await loadVerifierModule({ base, expected })
+  assert.equal(verifier, await loadVerifierModule({ base, expected }), 'loaded once and shared')
   assert.equal(typeof verifier.trust, 'string')
   const inspected = JSON.parse(verifier.inspect(JSON.stringify([])))
   assert.ok('kind' in inspected && 'dnsNames' in inspected)

@@ -26,3 +26,5 @@ deno.lock
 
 # Browser build of the verifier, unpacked by scripts/fetch-verifier.mjs
 /public/verifier/
+# Its version and file hashes, compiled into /verify (scripts/fetch-verifier.mjs)
+/verifier.build.json

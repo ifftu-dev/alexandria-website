@@ -8,6 +8,7 @@
  * alone (utils/verdict.ts). A self-reported line takes the caution color and
  * leaves the verdict as it is.
  */
+import type { CheckedBy } from '~/utils/checkedBy'
 import type { VerdictView } from '~/utils/verdict'
 
 withDefaults(defineProps<{
@@ -16,7 +17,9 @@ withDefaults(defineProps<{
   label?: string
   /** A row among several rather than the one result on the page. */
   row?: boolean
-}>(), { label: undefined, row: false })
+  /** The build that checked it, for the Details. */
+  checkedBy?: CheckedBy | null
+}>(), { label: undefined, row: false, checkedBy: null })
 </script>
 
 <template>
@@ -38,7 +41,7 @@ withDefaults(defineProps<{
       <p v-if="view.nextStep" class="vb-line vb-next">{{ view.nextStep }}</p>
     </template>
 
-    <VerdictDetails :details="view.details" :show-provenance="view.state !== 'valid'" />
+    <VerdictDetails :details="view.details" :show-provenance="view.state !== 'valid'" :checked-by="checkedBy" />
   </article>
 </template>
 

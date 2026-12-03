@@ -1,16 +1,22 @@
 <script setup lang="ts">
 /**
  * The collapsed detail under a verdict: per-check results, the verifier’s
- * reason codes, where the status came from, what the page cannot tell and
- * what it did not check. Out of the way unless asked for.
+ * reason codes, where the status came from, the build that checked it, what
+ * the page cannot tell and what it did not check. Out of the way unless asked
+ * for.
  */
+import type { CheckedBy } from '~/utils/checkedBy'
 import type { CheckRow, DetailsView } from '~/utils/verdict'
 
-defineProps<{
+withDefaults(defineProps<{
   details: DetailsView
   /** Repeat who stands behind it, for verdicts whose headline leaves it out. */
   showProvenance: boolean
-}>()
+  /** Verifier version, commit and file-list hash (utils/checkedBy.ts). */
+  checkedBy?: CheckedBy | null
+}>(), { checkedBy: null })
+
+const fullHash = ref(false)
 
 const MARK: Record<CheckRow['state'], string> = { pass: '✓', fail: '✕', unknown: '?', skip: '–' }
 </script>
@@ -40,6 +46,24 @@ const MARK: Record<CheckRow['state'], string> = { pass: '✓', fail: '✕', unkn
       <template v-if="details.credentialId">
         <dt>Credential</dt>
         <dd class="mono">{{ details.credentialId }}</dd>
+      </template>
+      <template v-if="checkedBy">
+        <dt>Checked by</dt>
+        <dd class="vd-build">
+          Verifier <span class="mono">{{ checkedBy.version }}</span>
+          <template v-if="checkedBy.commitShort">
+            <span class="vd-sep" aria-hidden="true"> · </span>
+            commit <span class="mono" :title="checkedBy.commit ?? undefined">{{ checkedBy.commitShort }}</span>
+          </template>
+          <template v-if="checkedBy.listHash">
+            <span class="vd-sep" aria-hidden="true"> · </span>
+            file list <span class="mono">{{ checkedBy.listHashShort }}…</span>
+            <button type="button" class="vd-more" :aria-expanded="fullHash" @click="fullHash = !fullHash">
+              {{ fullHash ? 'Hide' : 'Show full' }}
+            </button>
+            <span v-if="fullHash" class="vd-full mono">{{ checkedBy.listHash }}</span>
+          </template>
+        </dd>
       </template>
     </dl>
 
@@ -82,6 +106,23 @@ const MARK: Record<CheckRow['state'], string> = { pass: '✓', fail: '✕', unkn
 .vd-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 14px 0 0; }
 .vd-meta dt { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: rgb(var(--color-muted-foreground)); padding-top: 2px; }
 .vd-meta dd { margin: 0; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+
+.vd-sep { color: rgb(var(--color-muted-foreground)); }
+.vd-more {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(var(--color-primary));
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  margin-left: 6px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.18em;
+}
+.vd-full { display: block; margin-top: 4px; font-size: 11.5px; color: rgb(var(--color-muted-foreground)); }
 
 .vd-h { margin: 14px 0 0; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: rgb(var(--color-muted-foreground)); }
 .vd-not { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; }
