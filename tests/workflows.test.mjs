@@ -78,6 +78,14 @@ test('CI builds the verifier site twice in clean runners and compares the lists'
   assert.match(yaml, /node scripts\/build-files\.mjs compare/)
 })
 
+test('CI builds the verifier file you keep in both clean runners and compares them', () => {
+  const yaml = read('ci.yml')
+  const build = yaml.slice(yaml.indexOf('repeatable-build:'), yaml.indexOf('\n  repeatable:'))
+  assert.match(build, /npm run build:kept-file/)
+  assert.match(build, /path: \$\{\{ matrix\.run \}\}\/website\/verify-site\/kept\/dist/)
+  assert.match(yaml, /diff -r kept\/kept-file-first kept\/kept-file-second/)
+})
+
 test('every third-party action that installs cosign is pinned by commit', () => {
   for (const name of workflows) {
     for (const [, ref] of read(name).matchAll(/uses: sigstore\/cosign-installer@(\S+)/g)) {

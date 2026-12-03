@@ -84,7 +84,8 @@ jobs:
   # rebuild a release and compare it with its signed file list
   # (scripts/rebuild-verifier.mjs). Two clean runners build this commit, each
   # from a different checkout path and with no dependency cache; the lists of
-  # file hashes must match. Like the generated job, this fails while
+  # file hashes must match, and so must the verifier file you keep built from
+  # each output. Like the generated job, this fails while
   # verifier.pin.json holds the UNRELEASED placeholder.
   repeatable-build:
     name: Verifier site build (${{ matrix.run }})
@@ -108,10 +109,17 @@ jobs:
         run: npm run generate:verifier
         env:
           NETLIFY: "true"
+      - name: Build the verifier file you keep
+        run: npm run build:kept-file
       - uses: actions/upload-artifact@v7
         with:
           name: verifier-site-${{ matrix.run }}
           path: ${{ matrix.run }}/website/verify-site/dist
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kept-file-${{ matrix.run }}
+          path: ${{ matrix.run }}/website/verify-site/kept/dist
           retention-days: 7
 
   repeatable:
@@ -129,7 +137,13 @@ jobs:
         with:
           pattern: verifier-site-*
           path: builds
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: kept-file-*
+          path: kept
       - name: The two file lists match
         run: node scripts/build-files.mjs compare builds/verifier-site-first/build-files.json builds/verifier-site-second/build-files.json
       - name: The two outputs match byte for byte
         run: diff -r builds/verifier-site-first builds/verifier-site-second
+      - name: The two kept files match byte for byte
+        run: diff -r kept/kept-file-first kept/kept-file-second
