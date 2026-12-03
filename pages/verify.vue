@@ -84,7 +84,7 @@ async function check(text: string, source: Source) {
   result.value = null
   let checked: CheckResult | { ok: false, unloaded: true }
   try {
-    const verifier = await loadVerifier()
+    const verifier = await verifySource.loadVerifier()
     checked = await checkCredential(text, { verifier, fetch: (url, init) => fetch(url, init) })
   }
   catch (error) {
@@ -94,10 +94,6 @@ async function check(text: string, source: Source) {
   if (run !== latest) return
   result.value = { ...checked, source }
   busy.value = false
-}
-
-function loadVerifier() {
-  return verifySource.loadVerifier()
 }
 
 const views = computed(() => (result.value?.ok ? result.value.views : []))
@@ -119,7 +115,7 @@ onMounted(() => {
   const fragment = takeShareFragment()
   if (fragment) void check(fragment, 'link')
   // Start fetching the module now, so the first check does not wait for it.
-  else loadVerifier().catch(() => { /* reported when a check runs */ })
+  else verifySource.loadVerifier().catch(() => { /* reported when a check runs */ })
 })
 onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
 
