@@ -24,8 +24,16 @@
 
 @font-face {
   font-family: 'Public Sans Fallback';
-  src: local('Arial');
+  src: local('Arial'), local('Liberation Sans');
   size-adjust: 105.5%;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Public Sans Fallback DejaVu';
+  src: local('DejaVu Sans');
+  size-adjust: 95%;
   ascent-override: 90%;
   descent-override: 22%;
   line-gap-override: 0%;
@@ -107,7 +115,7 @@
 @font-face {
   font-family: 'Newsreader Fallback DejaVu';
   src: local('DejaVu Serif');
-  size-adjust: 83%;
+  size-adjust: 89%;
   ascent-override: 96%;
   descent-override: 26%;
   line-gap-override: 0%;
@@ -116,7 +124,7 @@
   font-family: 'Newsreader Fallback DejaVu';
   font-style: italic;
   src: local('DejaVu Serif Italic'), local('DejaVu Serif');
-  size-adjust: 76%;
+  size-adjust: 80.3%;
   ascent-override: 96%;
   descent-override: 26%;
   line-gap-override: 0%;
@@ -210,7 +218,7 @@
   --hero-base: #131a38;
 
   /* Type */
-  --font-sans: 'Public Sans Variable', 'Public Sans Fallback', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Public Sans Variable', 'Public Sans Fallback', 'Public Sans Fallback DejaVu', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Newsreader Variable', 'Newsreader Fallback', 'Newsreader Fallback Times', 'Newsreader Fallback Noto', 'Newsreader Fallback DejaVu', Georgia, 'Times New Roman', serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 
