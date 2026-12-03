@@ -23,8 +23,10 @@
  * `npm run generate`.
  */
 import { readFile, writeFile } from 'node:fs/promises'
+import { siteTarget } from './site-target.mjs'
 
-const FILE = new URL('../dist/_headers', import.meta.url)
+// The output directory of the site being built: dist/ or verify-site/dist/.
+const FILE = new URL(`../${siteTarget().outDir}/_headers`, import.meta.url)
 
 /** A rule is "broader" when its path matches a superset of another's. */
 function specificity(path) {
@@ -37,7 +39,7 @@ function specificity(path) {
 
 const raw = await readFile(FILE, 'utf8').catch(() => null)
 if (!raw) {
-  console.log('order-headers: no dist/_headers, nothing to do')
+  console.log(`order-headers: no ${siteTarget().outDir}/_headers, nothing to do`)
   process.exit(0)
 }
 

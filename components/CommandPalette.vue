@@ -71,7 +71,7 @@ const COMMANDS: Command[] = [
   { name: 'Hire on verified skill', hint: '/cloud · hiring', keywords: 'employers recruiters', run: () => go('/cloud#hiring') },
   { name: 'Run a learning program', hint: '/cloud · programs', keywords: 'institutions universities', run: () => go('/cloud#learning-programs') },
   { name: 'Run a public program', hint: '/cloud · public', keywords: 'partners governments NGOs', run: () => go('/cloud#public-programs') },
-  { name: 'Verify a credential', hint: '/verify', run: () => go('/verify') },
+  { name: 'Verify a credential', hint: VERIFY_PATH, run: () => go(VERIFY_PATH) },
   { name: 'Built-in plugins', hint: '/plugins', keywords: 'plugin index assessments code editor extensions', run: () => go('/plugins') },
   // Learners and the pilot have Nav- goals and destinations of their own, so
   // they are here like every other place the nav and footer lead.
@@ -122,7 +122,9 @@ watch(results, () => { cursor.value = 0 })
 
 function go(path: string) {
   close()
-  router.push(path)
+  // The verifier needs a full page load to get its own policy: utils/verifyPath.ts.
+  if (isVerifyPath(path)) window.location.assign(path)
+  else router.push(path)
 }
 
 function openPalette() {

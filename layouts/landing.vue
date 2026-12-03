@@ -33,7 +33,7 @@ const DRAWER_GROUPS = [
     items: [
       { to: '/', label: 'Learn with Alexandria', cls: 'plausible-event-name=Nav-Learners', icon: 'M4.26 10.147a60.44 60.44 0 00-.491 6.347A48.62 48.62 0 0112 20.904a48.62 48.62 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.636 50.636 0 00-2.658-.813A59.906 59.906 0 0112 3.493a59.903 59.903 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342' },
       { to: '/cloud', label: 'Alexandria Cloud', cls: 'plausible-event-name=Nav-Cloud', icon: 'M3.75 6.75A2.25 2.25 0 016 4.5h12a2.25 2.25 0 012.25 2.25v7.5A2.25 2.25 0 0118 16.5H6a2.25 2.25 0 01-2.25-2.25v-7.5zM8.25 19.5h7.5M12 16.5v3' },
-      { to: '/verify', label: 'Verify a credential', cls: 'plausible-event-name=Nav-Verify', icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z' },
+      { to: VERIFY_PATH, external: true, label: 'Verify a credential', cls: 'plausible-event-name=Nav-Verify', icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z' },
     ],
   },
   {
@@ -109,7 +109,7 @@ const year = new Date().getFullYear()
         <nav class="nav-links" aria-label="Main">
           <NuxtLink to="/why-recognition" class="plausible-event-name=Nav-Recognition">Why recognition</NuxtLink>
           <NuxtLink to="/technology" class="plausible-event-name=Nav-Technology">Technology</NuxtLink>
-          <NuxtLink to="/verify" class="plausible-event-name=Nav-Verify">Verify</NuxtLink>
+          <NuxtLink :to="VERIFY_PATH" external class="plausible-event-name=Nav-Verify">Verify</NuxtLink>
           <NuxtLink to="/blog" class="plausible-event-name=Nav-Blog">Blog</NuxtLink>
           <NuxtLink to="/cloud" class="plausible-event-name=Nav-Cloud">Alexandria Cloud</NuxtLink>
         </nav>
@@ -166,6 +166,7 @@ const year = new Date().getFullYear()
                   <NuxtLink
                     v-if="'to' in item"
                     :to="item.to"
+                    :external="'external' in item && item.external"
                     :class="['drawer-row', item.cls]"
                     @click="closeMobileMenu"
                   >
@@ -288,7 +289,7 @@ const year = new Date().getFullYear()
             <h2>Explore</h2>
             <ul>
               <li><NuxtLink to="/learners" class="plausible-event-name=Nav-Learners">Learners</NuxtLink></li>
-              <li><NuxtLink to="/verify" class="plausible-event-name=Nav-Verify">Verify a credential</NuxtLink></li>
+              <li><NuxtLink :to="VERIFY_PATH" external class="plausible-event-name=Nav-Verify">Verify a credential</NuxtLink></li>
               <li><NuxtLink to="/why-recognition" class="plausible-event-name=Nav-Recognition">Why recognition</NuxtLink></li>
               <li><NuxtLink to="/blog" class="plausible-event-name=Nav-Blog">Blog</NuxtLink></li>
               <li><NuxtLink to="/technology" class="plausible-event-name=Nav-Technology">Technology</NuxtLink></li>

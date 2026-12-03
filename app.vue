@@ -22,6 +22,38 @@
 import displayUrl from '~/assets/fonts/newsreader-normal.woff2?url'
 import italicUrl from '~/assets/fonts/newsreader-italic.woff2?url'
 
+// Plausible on every page but /verify. A share link carries a credential after
+// `#`, and Plausible sends the full address with every page view, so the
+// verifier page must never load it; its policy (nuxt.config.ts) does not allow
+// the origin either. Keyed so a client-side navigation between other pages
+// keeps one copy rather than adding another.
+//
+// The preconnect: the script is deferred, so the browser discovers it late;
+// warming DNS, TCP and TLS up front is worth ~80ms on desktop and ~300ms on
+// mobile. No `crossorigin` on purpose: the Plausible tag is a classic script
+// fetched in non-CORS mode, and a CORS-mode preconnect opens a separate
+// connection that the script then cannot reuse.
+const route = useRoute()
+const analytics = computed(() => !isVerifyPath(route.path))
+useHead(() => analytics.value
+  ? {
+      script: [
+        {
+          key: 'plausible',
+          src: 'https://plausible.io/js/script.outbound-links.file-downloads.tagged-events.js',
+          defer: true,
+          'data-domain': 'alexandria.ifftu.dev',
+        },
+        {
+          key: 'plausible-queue',
+          innerHTML: `window.plausible=window.plausible||function(){(window.plausible.q=window.plausible.q||[]).push(arguments)}`,
+          type: 'text/javascript',
+        },
+      ],
+      link: [{ key: 'plausible-preconnect', rel: 'preconnect', href: 'https://plausible.io' }],
+    }
+  : {})
+
 useHead({
   link: [
     { rel: 'preload', as: 'font', type: 'font/woff2', href: displayUrl, crossorigin: '' },

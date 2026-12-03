@@ -8,17 +8,25 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
-    "generate": "nuxt generate && node scripts/order-headers.mjs",
+    "fetch:verifier": "node scripts/fetch-verifier.mjs",
+    "generate": "node scripts/fetch-verifier.mjs && nuxt generate && node scripts/finish-output.mjs && node scripts/order-headers.mjs && node scripts/build-files.mjs",
+    "generate:verifier": "ALEXANDRIA_SITE=verifier npm run generate",
+    "build:kept-file": "node scripts/kept-file.mjs",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "test:e2e": "playwright test",
-    "test:e2e:preview": "playwright test --reporter=list"
+    "test:e2e:preview": "playwright test --reporter=list",
+    "test": "node --test tests/*.test.mjs",
+    "test:build": "node --test tests/build/*.test.mjs",
+    "test:build:verifier": "node --test tests/build-verifier/*.test.mjs",
+    "test:e2e:local": "playwright test --config playwright.local.config.ts",
+    "test:e2e:verifier": "playwright test --config playwright.verifier.config.ts",
+    "test:e2e:kept": "playwright test --config playwright.kept.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/newsreader": "^5.3.0",
     "@fontsource-variable/public-sans": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@noble/ed25519": "^3.1.0",
     "@nuxtjs/sitemap": "^8.3.0",
     "markdown-it": "^15.0.3",
     "nuxt": "^4.6.2",
@@ -30,9 +38,12 @@
     "@tailwindcss/vite": "^4.3.3",
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^26.1.2",
+    "@vitejs/plugin-vue": "^6.0.10",
     "playwright": "^1.59.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.7.0",
+    "unimport": "^7.0.2",
+    "vite": "^8.3.5",
     "vue-tsc": "^2.2.0"
   }
 }

@@ -1,0 +1,5 @@
+{
+  "//": "The browser build of the reference verifier that /verify loads. scripts/fetch-verifier.mjs downloads alexandria-verify-wasm-<version>.tar.gz from the ifftu-dev/alexandria release tagged v<version> and refuses it unless its sha256 matches. UNRELEASED is a placeholder until the first release carries the asset: production builds fail on it by design. See docs/deployment.md.",
+  "version": "UNRELEASED",
+  "sha256": "UNRELEASED"
+}
