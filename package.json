@@ -9,7 +9,7 @@
     "build": "nuxt build",
     "dev": "nuxt dev",
     "fetch:verifier": "node scripts/fetch-verifier.mjs",
-    "generate": "node scripts/fetch-verifier.mjs && nuxt generate && node scripts/finish-output.mjs && node scripts/order-headers.mjs",
+    "generate": "node scripts/fetch-verifier.mjs && nuxt generate && node scripts/finish-output.mjs && node scripts/order-headers.mjs && node scripts/build-files.mjs",
     "generate:verifier": "ALEXANDRIA_SITE=verifier npm run generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
