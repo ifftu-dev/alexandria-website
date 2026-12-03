@@ -25,6 +25,8 @@ A policy belongs to the document, so a client-side navigation into `/verify` kee
 
 `/verify` loads the browser build of the reference verifier from `/verifier/`. `scripts/fetch-verifier.mjs` (`npm run fetch:verifier`, and the first step of `generate`) downloads `alexandria-verify-wasm-<version>.tar.gz` from the `ifftu-dev/alexandria` release tagged `v<version>`, checks it against the sha256 in `verifier.pin.json`, and unpacks the module, its glue and `trust.json` into `public/verifier/` (gitignored). A mismatch, a missing asset or a missing file stops the build.
 
+After installing, it writes `verifier.build.json` at the repository root (gitignored): the verifier version, the commit being built and the SHA-256 of each file the page runs. The build compiles it into the page (`utils/verifierBuild.ts`). Before running the verifier, the page fetches those files, hashes them and compares (the load check); a difference, a missing hash or a failed fetch gives no answer and offers the kept file and the app instead. A build without `verifier.build.json` gives no answer at all, so `generate` always runs the fetch first.
+
 **Until an app release carries the asset, `verifier.pin.json` holds the placeholder `UNRELEASED` and every production build fails on it.** To pin a release, copy its version and the digest from its `.sha256` asset into the file.
 
 For development and tests, use a locally built archive. It is still checked, against the `.sha256` file beside it:
@@ -81,9 +83,10 @@ Only `.github/workflows/verifier-publish.yml` publishes the verifier site, and o
 
 1. Builds the tagged commit with the Node version in `.nvmrc`, `npm ci` from the lockfile and the verifier release pinned in `verifier.pin.json` (a local archive is refused).
 2. Runs the verifier site's build and browser checks.
-3. Signs `build-files.json` keylessly with Sigstore, which records the signature in its public transparency log, and writes the bundle beside it as `build-files.json.sigstore.json`.
-4. Creates a GitHub release for the tag with both files attached.
-5. Deploys `verify-site/dist`, list and bundle included, to the verifier's Netlify project with a token held as a GitHub secret.
+3. Builds the verifier file you keep (`npm run build:kept-file`) from that output, opens it from disk with the network off (`npm run test:e2e:kept`) and checks its `.sha256`.
+4. Signs `build-files.json` and `alexandria-verifier.html` keylessly with Sigstore, which records each signature in its public transparency log, and writes each bundle beside its file (`.sigstore.json`).
+5. Creates a GitHub release for the tag with five files: `build-files.json`, `build-files.json.sigstore.json`, `alexandria-verifier.html`, `alexandria-verifier.html.sha256` and `alexandria-verifier.html.sigstore.json`.
+6. Deploys `verify-site/dist`, list and bundle included, to the verifier's Netlify project with a token held as a GitHub secret. The kept file is a download from the release, not part of the site.
 
 The signature identity is the workflow at its tag:
 
@@ -92,7 +95,7 @@ The signature identity is the workflow at its tag:
 | Certificate identity | `https://github.com/ifftu-dev/alexandria-website/.github/workflows/verifier-publish.yml@refs/tags/<tag>` |
 | OIDC issuer | `https://token.actions.githubusercontent.com` |
 
-A list whose bundle does not verify against this identity, for the release's own tag, is not a published build.
+A list or kept file whose bundle does not verify against this identity, for the release's own tag, is not a published build.
 
 ### Checking a published build
 
@@ -106,6 +109,8 @@ cosign verify-blob build-files.json \
   --certificate-identity "https://github.com/ifftu-dev/alexandria-website/.github/workflows/verifier-publish.yml@refs/tags/$TAG" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+The kept file is checked the same way, against its `.sha256` and its own bundle: [the verify guarantees doc](verify-guarantees.md#the-verifier-file-you-keep) has the commands.
 
 Rebuild the tag from source and compare with that list:
 
@@ -132,7 +137,7 @@ To compare served files with a list, hash each listed path on the verifier's add
 
 A difference present in two consecutive runs fails the run, and GitHub notifies whoever last changed the schedule. One run is not enough, because a deployment replaces files over a few seconds and the release appears shortly before its files. The previous run's findings travel in the Actions cache (`.verifier-watch/state.json`). A run that cannot read the release from GitHub could not check: it keeps the previous findings, and two such runs in a row fail the run as a difference does. A list whose signature does not verify is itself a difference. The run summary names each file or header with the signed and served values. The watcher never changes the site.
 
-GitHub may start scheduled runs late under load, and disables schedules in a repository with no activity for 60 days. The monitoring service runs the same check independently, with its own alert (see the monitoring repository's architecture doc).
+GitHub may start scheduled runs late under load. Scheduled workflows pause after 60 days without repository activity; re-enable this one from the repository's Actions tab (select the workflow, then **Enable workflow**). The monitoring service runs the same check independently, with its own alert (see the monitoring repository's architecture doc).
 
 Run it by hand with **Run workflow** and `dry_run` to check the committed fixture (`tests/fixtures/verifier-watch`) instead of the live site; the dry run skips the signature check. Locally:
 
