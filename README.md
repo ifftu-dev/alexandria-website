@@ -37,7 +37,7 @@ netlify dev          # also runs the waiting-list and enquiry functions
 - [Nuxt 4.6](https://nuxt.com) (Vue 3), prerendered to static HTML; no server at runtime
 - [Tailwind CSS v4](https://tailwindcss.com) alongside hand-written tokens in `assets/css/main.css`
 - TypeScript, strict
-- Self-hosted Newsreader, Public Sans and IBM Plex Mono (Latin subsets)
+- Self-hosted Newsreader, Public Sans and IBM Plex Mono (Latin subsets), plus Latin subsets of Inter and JetBrains Mono for the home page app preview
 - Netlify hosting; two Netlify functions forward forms to Plunk
 - Plausible analytics (cookieless)
 
@@ -64,4 +64,4 @@ live in `netlify.toml`; redirects and deep-link rewrites live in
 
 See [LICENSE](./LICENSE) for terms.
 
-This website repository is MIT-licensed. The Alexandria application is licensed under GNU AGPL v3 or later; its credential verification library (`crates/alexandria-verify`) is licensed MIT OR Apache-2.0. See the [application's license](https://github.com/ifftu-dev/alexandria/blob/main/LICENSE.md) for component-specific terms. The website's license does not change the application's license.
+This website repository is MIT-licensed. The Alexandria application is licensed under GNU AGPL v3 or later; its credential verification library (`crates/alexandria-verify`) is licensed MIT OR Apache-2.0. Alexandria Cloud is proprietary and licensed separately. See the [application's license](https://github.com/ifftu-dev/alexandria/blob/main/LICENSE.md) for component-specific terms. The website's license does not change the application's license.

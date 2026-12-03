@@ -1,13 +1,12 @@
 # Deployment
 
 Status: live
-Updated: 2026-10-27
+Updated: 2026-12-03
 
 ## Netlify build
 
-Netlify builds with `npm install && npm run generate` and publishes `dist/`. `netlify.toml` also carries:
+Netlify builds with `npm install && npm run generate` and publishes `dist/`. Asset caching for `/_nuxt/*`, `/_nuxt/builds/*` and `/_nuxt/builds/meta/*` lives in `public/_headers` (ordered by `scripts/order-headers.mjs` after `nuxt generate` so specific paths win). `netlify.toml` carries:
 
-- Immutable caching for `/_nuxt/*`
 - Security headers on every path: `Content-Security-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`. The comments above them explain why `script-src` still allows `'unsafe-inline'`
 - A JSON content type for `/.well-known/apple-app-site-association`, required for iOS Universal Links
 

@@ -1,7 +1,7 @@
 # Analytics
 
 Status: live
-Updated: 2026-10-27
+Updated: 2026-12-03
 
 [Plausible](https://plausible.io) — cookieless, no personal identifiers. Loaded from `nuxt.config.ts` (`app.head.script[]`) with `data-domain="alexandria.ifftu.dev"`. Pageviews, referrers, outbound clicks and file downloads are automatic; custom goals use the `plausible-event-name=<Goal>` class convention:
 
@@ -9,11 +9,12 @@ Updated: 2026-10-27
 | :--- | :--- |
 | `EarlyAccess` | Every trigger that **opens** the waiting-list dialog: the hero and CTA-band buttons, the blog post footer, and the nav, drawer and footer entries |
 | `EarlyAccess-Submit` | The waiting-list **`<form>` element** — the **completion**. Kept separate on purpose: the submit once carried `EarlyAccess` too, so a single signup recorded two of them and the goal measured neither opens nor completions. Split, the ratio between the two is a real conversion rate |
-| `Nav-Recruiter` / `Nav-Institutions` / `Nav-Learners` | Audience links in the nav, drawer, footer and cross-page links |
+| `Nav-Recruiter` / `Nav-Institutions` / `Nav-Learners` | Audience links in the nav, drawer, footer and cross-page links (`/cloud#hiring`, `/cloud#learning-programs`, `/learners`) |
 | `Nav-Recognition` / `Nav-Technology` | `/why-recognition` and `/technology` |
-| `Nav-Verify` / `Nav-Pilots` | `/verify` and `/pilots` |
-| `Nav-Blog` | Blog links. **Not registered** by `create-plausible-goals.sh` yet, so it records nothing until it is added there or in Plausible |
-| `Enquiry` | The `EnquiryForm` **`<form>` element**, on `/pilots`, `/employers`, `/institutions` and `/partners` |
+| `Nav-Verify` / `Nav-Pilots` | `/verify` and `/cloud#pilot` |
+| `Nav-Cloud` | Alexandria Cloud links in the nav, drawer, footer and cross-page links |
+| `Nav-Blog` | Blog links in the nav, drawer and footer |
+| `Enquiry` | The `EnquiryForm` **`<form>` element**, on `/cloud` |
 | `CTA-GitHub` | Every "view the source" / "request a demo" / GitHub link |
 | `Announcement` | The dismissible banner link |
 | `404` | `error.vue`, when `error.statusCode === 404` |
