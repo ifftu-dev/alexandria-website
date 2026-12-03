@@ -8,7 +8,8 @@
  *    the whole window is one button.
  *  - "Open full view" moves it into a fullscreen dialog (teleported to <body>,
  *    page scroll locked) where the app scrolls as the real one does, and where
- *    a phone gets the app's own mobile layout.
+ *    a phone gets the app's own mobile layout. Close, Esc or a click on the
+ *    backdrop around the window leaves it.
  *
  * The default slot is the app, laid out at least 1180px wide (its desktop
  * layout, as on a laptop) and scaled down with stepped `zoom` to fit: pure CSS,
@@ -65,6 +66,21 @@ async function closeFull() {
   openBtn.value?.focus()
 }
 
+/**
+ * A click on the backdrop around the window closes the full view, as a modal's
+ * would. Only when the press started outside the window too: a text selection
+ * dragged out of the app, or a slider released past its edge, must not close it.
+ */
+let pressedOutside = false
+const outsideWindow = (event: Event) => !(event.target as Element | null)?.closest('.pw-window')
+function onBackdropDown(event: PointerEvent) {
+  pressedOutside = full.value && outsideWindow(event)
+}
+function onBackdropClick(event: MouseEvent) {
+  if (pressedOutside && outsideWindow(event)) closeFull()
+  pressedOutside = false
+}
+
 /** Escape closes, unless the app used it first (to close its own menu); Tab stays inside the dialog. */
 function onKey(event: KeyboardEvent) {
   if (event.key === 'Escape') {
@@ -117,6 +133,8 @@ defineExpose({ full, openFull, closeFull })
         :role="full ? 'dialog' : undefined"
         :aria-modal="full ? 'true' : undefined"
         :aria-label="full ? `${props.label}, full view` : undefined"
+        @pointerdown="onBackdropDown"
+        @click="onBackdropClick"
       >
         <div v-if="full" class="pw-overlay-bar">
           <span class="pw-overlay-title">{{ title }}</span>
@@ -162,7 +180,10 @@ defineExpose({ full, openFull, closeFull })
   box-shadow: 0 30px 80px -30px rgb(15 27 61 / 0.35);
   -webkit-font-smoothing: antialiased;
 }
-.pw-frame { position: relative; container-type: inline-size; width: 100%; height: 100%; }
+/* `isolation` keeps the app's own overlays (its dialogs, menus) stacked inside
+   the frame, below the window's fade and Open button, even if one is still
+   open when the full view closes. */
+.pw-frame { position: relative; isolation: isolate; container-type: inline-size; width: 100%; height: 100%; }
 /* Each step keeps the laid-out width at or above 1180px. Inline, the steps go
    all the way down to a phone, where the window is a thumbnail of the desktop
    layout. In the full view, below 900px is the app's own mobile layout at 1:1.

@@ -161,7 +161,9 @@ const qr = computed(() => {
 .ar-comm { padding: 1.5rem 1rem 2rem; line-height: 1.6; color: var(--app-foreground); font-family: var(--font-app); }
 @container ar (min-width: 640px) { .ar-comm { padding-inline: 1.5rem; } }
 @container ar (min-width: 1024px) { .ar-comm { padding-inline: 2rem; } }
-.page { margin-inline: auto; max-width: 56rem; }
+/* Left-aligned rather than centered (the app's mx-auto), so every screen's
+   content starts the same distance from the sidebar. */
+.page { max-width: 56rem; }
 .page > * + * { margin-top: 1.5rem; }
 .title { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.015em; }
 .subtitle { margin-top: 0.5rem; font-size: 0.875rem; line-height: 1.25rem; color: var(--app-muted-foreground); }
