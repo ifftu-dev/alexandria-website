@@ -77,3 +77,15 @@ test('CI builds the verifier site twice in clean runners and compares the lists'
   assert.match(yaml, /repeatable:/)
   assert.match(yaml, /node scripts\/build-files\.mjs compare/)
 })
+
+test('every third-party action that installs cosign is pinned by commit', () => {
+  for (const name of workflows) {
+    for (const [, ref] of read(name).matchAll(/uses: sigstore\/cosign-installer@(\S+)/g)) {
+      assert.match(ref, /^[0-9a-f]{40}$/, `${name}: cosign-installer@${ref}`)
+    }
+  }
+})
+
+test('CI runs with read-only repository access by default', () => {
+  assert.deepEqual(block(read('ci.yml'), 'permissions'), ['  contents: read'])
+})

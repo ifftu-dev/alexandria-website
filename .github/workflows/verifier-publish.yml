@@ -76,7 +76,7 @@ jobs:
         working-directory: verify-site/kept/dist
         run: sha256sum -c alexandria-verifier.html.sha256
 
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign the file list
         working-directory: verify-site/dist
         run: cosign sign-blob --yes --new-bundle-format --bundle build-files.json.sigstore.json build-files.json
