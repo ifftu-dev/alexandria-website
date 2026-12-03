@@ -4,6 +4,7 @@
  *   ALEXANDRIA_SITE=verifier NETLIFY=true npm run generate && npm run test:build:verifier
  */
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,8 +33,9 @@ const ALLOWED = [
   /^_headers$/,
   /^_redirects$/,
   /^_nuxt\/[\w.-]+\.(js|css|woff2)$/,
-  /^_nuxt\/builds\/latest\.json$/,
-  /^_nuxt\/builds\/meta\/[\w-]+\.json$/,
+  // The file list and, once the tag workflow has signed it, its bundle.
+  /^build-files\.json$/,
+  /^build-files\.json\.sigstore\.json$/,
   // The pinned verifier archive: the module, its glue, trust inputs, licences.
   /^verifier\/[\w.-]+$/,
   /^sample-share\.json$/,
@@ -43,7 +45,7 @@ const ALLOWED = [
 test('the output holds only the verify page, the verifier and what the page loads', () => {
   const unexpected = files.filter(f => !ALLOWED.some(re => re.test(f)))
   assert.deepEqual(unexpected, [])
-  for (const file of ['verify.html', 'verifier/alexandria_verify_wasm.js', 'verifier/alexandria_verify_wasm_bg.wasm', 'verifier/trust.json', 'sample-share.json', '_headers', '_redirects']) {
+  for (const file of ['build-files.json', 'verify.html', 'verifier/alexandria_verify_wasm.js', 'verifier/alexandria_verify_wasm_bg.wasm', 'verifier/trust.json', 'sample-share.json', '_headers', '_redirects']) {
     assert.ok(files.includes(file), file)
   }
 })
@@ -68,6 +70,9 @@ test('the verifier host has no functions and its config publishes this output', 
   assert.doesNotMatch(toml, /^\s*\[(functions|edge_functions|\[plugins\]|\[headers\]|\[redirects\])/m)
   assert.match(toml, /^\s*publish = "dist"$/m)
   assert.match(toml, /^\s*ALEXANDRIA_SITE = "verifier"$/m)
+  // Netlify never builds it itself; the tag workflow deploys the output.
+  assert.match(toml, /^\s*ignore = "exit 0"$/m)
+  assert.doesNotMatch(toml, /^\s*command\s*=/m)
   assert.ok(statSync(DIST).isDirectory())
 })
 
@@ -87,4 +92,25 @@ test('the verify page carries no marketing chrome', () => {
   assert.doesNotMatch(page, /application\/ld\+json/)
   assert.doesNotMatch(page, /Join the waiting list|Waiting list/)
   assert.match(page, /<a href="https:\/\/alexandria\.ifftu\.dev\/?"/)
+})
+
+test('build-files.json lists every other file with its hash, the commit and the verifier version', () => {
+  const list = JSON.parse(text('build-files.json'))
+  const stamp = JSON.parse(readFileSync(join(ROOT, 'verifier.build.json'), 'utf8'))
+  assert.equal(list.format, 1)
+  assert.equal(list.commit, stamp.commit)
+  assert.match(list.commit, /^[0-9a-f]{40}$/)
+  assert.equal(list.verifierVersion, stamp.version)
+  assert.deepEqual(Object.keys(list.files), files.filter(f => !/^build-files\.json/.test(f)))
+  for (const [file, hash] of Object.entries(list.files)) {
+    assert.equal(hash, createHash('sha256').update(readFileSync(join(DIST, file))).digest('hex'), file)
+  }
+  // The page checks its verifier against the stamp; the list agrees with it.
+  for (const [name, hash] of Object.entries(stamp.files)) assert.equal(list.files[`verifier/${name}`], hash, name)
+})
+
+test('no build id or build time differs between two builds of one commit', () => {
+  assert.equal(files.some(f => f.startsWith('_nuxt/builds/')), false, 'app manifest carries a build time')
+  const commit = JSON.parse(text('build-files.json')).commit
+  assert.match(text('verify.html'), new RegExp(`buildId:"${commit}"|"buildId":"${commit}"`))
 })

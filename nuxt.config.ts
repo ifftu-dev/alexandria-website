@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { NuxtPage } from 'nuxt/schema'
 import { SITE_ORIGIN, VERIFIER_PUBLIC_DIR, VERIFY_PATH, siteTarget, stageVerifierPublic } from './scripts/site-target.mjs'
@@ -74,6 +75,15 @@ const VERIFY_CSP = csp({ script: "'wasm-unsafe-eval'", connect: 'https://cloudfl
 const target = siteTarget()
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
+/** The commit in verifier.build.json (scripts/fetch-verifier.mjs writes it before the build), if any. */
+function verifierStampCommit(): string | undefined {
+  try {
+    const { commit } = JSON.parse(readFileSync(fromRoot('verifier.build.json'), 'utf8')) as { commit?: unknown }
+    return typeof commit === 'string' && commit ? commit : undefined
+  }
+  catch { return undefined }
+}
+
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
 
@@ -97,8 +107,18 @@ export default defineNuxtConfig({
   ...(target.verifier && {
     dir: { public: VERIFIER_PUBLIC_DIR },
     plugins: [{ src: fromRoot('verify-site/leave-site.ts'), mode: 'client' as const }],
+    // Two builds of one commit must give the same files (scripts/build-files.mjs
+    // lists them, scripts/rebuild-verifier.mjs compares). Nuxt's build id is
+    // random by default and lands in the inline config script, so it is the
+    // commit the verifier stamp names. The app manifest is off: it carries a
+    // build timestamp, and a one-page site has no client routes to look up.
+    buildId: verifierStampCommit(),
+    experimental: { appManifest: false },
     hooks: {
-      'build:before': () => { stageVerifierPublic(fromRoot('.')) },
+      // Before modules load: Nitro takes the public directory only if it
+      // already exists when it is set up, so a clean checkout needs it staged
+      // this early.
+      'modules:before': () => { stageVerifierPublic(fromRoot('.')) },
       'pages:extend': (pages: NuxtPage[]) => {
         pages.splice(0, pages.length, ...pages.filter(page => page.path === VERIFY_PATH))
       },
