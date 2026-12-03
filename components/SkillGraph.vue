@@ -1,309 +1,341 @@
 <script setup lang="ts">
 /**
- * Skill graph — the widget from the app's sidebar (SidebarSkillGraph.vue).
+ * The app replica's sidebar skill graph, "Your skill web".
  *
- * Same rendering contract as the product: a force-directed layout on canvas,
- * node color by status (earned green, available yellow, locked gray), node
- * radius by Bloom level via `bloomRadius(level, 2, 0.45)`, hairline links, a
- * glow behind earned and available nodes, then zoom-to-fit once the simulation
- * settles — followed by the same legend and skills-progress line.
+ * Replicates src/components/layout/SidebarSkillGraph.vue with the compact
+ * WebGraph inside it (src/components/skills/WebGraph*.vue): dots colored by
+ * field (all tinted, a ring when Ready next, as the app's compact graph
+ * draws them),
+ * prerequisite lines and a dotted related line, the expand and Reset controls,
+ * the counts line, and the field list that focuses a field.
  *
- * The app pulls its graph over Tauri IPC from the local taxonomy; here the
- * nodes are a fixed sample of one subject tree, so the marketing site stays
- * static and offline.
+ * Differences: the dots sit where the app's layout puts the demo skills (read
+ * off the reference build) rather than coming from its force layout, and the
+ * graph is plain inline SVG with no pan, zoom or dragging, so Reset has
+ * nothing to restore. A click selects a dot as in the app; Expand opens the
+ * replica's Skills graph tab, Open skill says what the app would do. The app's
+ * "Expand skill map" labels read "skill graph", the site's word for it
+ * (tests/public-copy.test.mjs).
  */
-const props = withDefaults(defineProps<{
-  height?: number
-  /** legend + progress line, as the sidebar shows them */
-  chrome?: boolean
-  /** multiplies node radius — the sidebar runs smaller dots than a feature card */
-  nodeScale?: number
-}>(), { height: 180, chrome: true, nodeScale: 1 })
+const { go, say } = useAppReplica()
 
-type Status = 'earned' | 'available' | 'locked'
-
-interface Node {
+interface Field { id: string, name: string, slot: number }
+interface Dot {
   id: string
-  bloom: number
-  status: Status
+  name: string
+  field: string
   x: number
   y: number
-  vx: number
-  vy: number
+  /** Earned Bloom rank (0-5), when earned. */
+  rank?: number
 }
 
-// One subject tree: safety and metallurgy earned, 6G in reach, the inspection
-// and fabrication branches still locked behind it.
-const SEED: { id: string, bloom: number, status: Status }[] = [
-  { id: 'welding.safety', bloom: 3, status: 'earned' },
-  { id: 'metallurgy.basics', bloom: 2, status: 'earned' },
-  { id: 'safety.rigging', bloom: 1, status: 'earned' },
-  { id: 'welding.symbols', bloom: 2, status: 'earned' },
-  { id: 'welding.smaw', bloom: 2, status: 'earned' },
-  { id: 'welding.pipe.6g', bloom: 4, status: 'available' },
-  { id: 'welding.tig', bloom: 3, status: 'available' },
-  { id: 'welding.gmaw', bloom: 2, status: 'available' },
-  { id: 'inspection.visual', bloom: 2, status: 'available' },
-  { id: 'inspection.ndt', bloom: 4, status: 'locked' },
-  { id: 'inspection.radiographic', bloom: 5, status: 'locked' },
-  { id: 'inspection.ultrasonic', bloom: 5, status: 'locked' },
-  { id: 'fabrication.layout', bloom: 3, status: 'locked' },
-  { id: 'fabrication.pressure', bloom: 5, status: 'locked' },
-  { id: 'welding.orbital', bloom: 4, status: 'locked' },
-  { id: 'metallurgy.heat', bloom: 4, status: 'locked' },
+/** Bloom levels, as the app labels an earned level ("3 Apply"). */
+const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create']
+
+/** In slot order, which is the order the app lists them. */
+const FIELDS: Field[] = [
+  { id: 'welding', name: 'Welding & fabrication', slot: 0 },
+  { id: 'business', name: 'Business', slot: 1 },
+  { id: 'energy', name: 'Renewable energy', slot: 2 },
+  { id: 'languages', name: 'Languages', slot: 3 },
+  { id: 'safety', name: 'Health & safety', slot: 8 },
 ]
 
-const LINKS: [string, string][] = [
-  ['welding.safety', 'welding.smaw'],
-  ['metallurgy.basics', 'welding.smaw'],
-  ['welding.symbols', 'welding.smaw'],
-  ['safety.rigging', 'fabrication.layout'],
-  ['welding.smaw', 'welding.pipe.6g'],
-  ['welding.smaw', 'welding.tig'],
-  ['welding.smaw', 'welding.gmaw'],
-  ['welding.safety', 'inspection.visual'],
-  ['welding.pipe.6g', 'inspection.ndt'],
-  ['inspection.visual', 'inspection.ndt'],
-  ['inspection.ndt', 'inspection.radiographic'],
-  ['inspection.ndt', 'inspection.ultrasonic'],
-  ['welding.pipe.6g', 'fabrication.pressure'],
-  ['fabrication.layout', 'fabrication.pressure'],
-  ['welding.tig', 'welding.orbital'],
-  ['metallurgy.basics', 'metallurgy.heat'],
+/** Layout units, centered on 0,0, as the app's Web layout placed them. */
+const DOTS: Dot[] = [
+  { id: 'welding-safety', name: 'Welding safety', field: 'safety', x: -17.65, y: -24.64, rank: 2 },
+  { id: 'first-aid', name: 'Workshop first aid', field: 'safety', x: -8.76, y: -51.17, rank: 2 },
+  { id: 'metallurgy', name: 'Metallurgy basics', field: 'welding', x: -2.89, y: -0.9, rank: 1 },
+  { id: 'weld-symbols', name: 'Weld symbol reading', field: 'welding', x: 54.67, y: -25.32, rank: 2 },
+  { id: 'bookkeeping', name: 'Bookkeeping basics', field: 'business', x: 30.93, y: 51.17, rank: 2 },
+  { id: 'pipe-6g', name: 'Pipe welding 6G position', field: 'welding', x: 24.37, y: -7.12 },
+  { id: 'tig', name: 'TIG welding', field: 'welding', x: 16.25, y: 22.96 },
+  { id: 'ndt', name: 'Non-destructive testing', field: 'welding', x: 25.91, y: -35.04 },
+  { id: 'pressure-vessel', name: 'Pressure vessel welding', field: 'welding', x: 49.66, y: 4.8 },
+  { id: 'solar-survey', name: 'Solar site survey', field: 'energy', x: -20.85, y: 20.57 },
+  { id: 'inverter', name: 'Solar inverter sizing', field: 'energy', x: -54.67, y: 24.2 },
+  { id: 'english-b1', name: 'Spoken English B1', field: 'languages', x: -48.65, y: -21.04 },
 ]
 
-const earned = SEED.filter(n => n.status === 'earned').length
-const available = SEED.filter(n => n.status === 'available').length
-const locked = SEED.filter(n => n.status === 'locked').length
-const total = SEED.length
+/** [prerequisite, skill]: the line runs from what a skill builds on to the skill. */
+const PREREQUISITES: [string, string][] = [
+  ['welding-safety', 'pipe-6g'], ['metallurgy', 'pipe-6g'], ['weld-symbols', 'pipe-6g'],
+  ['pipe-6g', 'tig'], ['pipe-6g', 'ndt'], ['metallurgy', 'ndt'],
+  ['tig', 'pressure-vessel'], ['ndt', 'pressure-vessel'],
+  ['welding-safety', 'solar-survey'], ['solar-survey', 'inverter'],
+]
+const RELATED: [string, string][] = [['bookkeeping', 'solar-survey']]
 
-const canvas = ref<HTMLCanvasElement | null>(null)
+const byId = new Map(DOTS.map(dot => [dot.id, dot]))
+const slotOf = new Map(FIELDS.map(field => [field.id, field.slot]))
 
-/** Matches bloomRadius(level, 2, 0.45) in the app, scaled for the small canvas. */
-function radiusFor(bloom: number) {
-  return (2 + bloom * 0.45) * 2.1 * props.nodeScale
+type State = 'earned' | 'ready-next' | 'ready'
+function stateOf(dot: Dot): State {
+  if (dot.rank !== undefined) return 'earned'
+  const prerequisites = PREREQUISITES.filter(([, skill]) => skill === dot.id)
+  return prerequisites.length > 0 && prerequisites.every(([p]) => byId.get(p)!.rank !== undefined) ? 'ready-next' : 'ready'
+}
+/** The app's bloomRadius for the compact graph: a Ready dot is 4 units, an earned one grows with its level. */
+function radius(dot: Dot): number {
+  return dot.rank === undefined ? 4 : [5.2, 6.32, 7.42, 8.5, 9.6, 10.7][dot.rank]!
 }
 
-onMounted(() => {
-  const cv = canvas.value
-  if (!cv) return
-  const ctx = cv.getContext('2d')
-  if (!ctx) return
+const earned = DOTS.filter(dot => dot.rank !== undefined).length
+const counts = { earned, ready: DOTS.length - earned, total: DOTS.length }
 
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const selectedId = ref<string | null>(null)
+const focusedField = ref<string | null>(null)
+const selected = computed(() => selectedId.value ? byId.get(selectedId.value) ?? null : null)
 
-  // Deterministic start positions — the layout looks the same on every visit.
-  let seed = 20260728
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296
-    return seed / 4294967296
+/** The selected dot and the skills it links to, which the app lights and names. */
+const neighborhood = computed<Set<string> | null>(() => {
+  const id = selectedId.value
+  if (!id) return null
+  const ids = new Set([id])
+  for (const [a, b] of [...PREREQUISITES, ...RELATED]) {
+    if (a === id) ids.add(b)
+    if (b === id) ids.add(a)
   }
-
-  const nodes: Node[] = SEED.map(n => ({
-    ...n,
-    x: (rand() - 0.5) * 120,
-    y: (rand() - 0.5) * 120,
-    vx: 0,
-    vy: 0,
-  }))
-  const byId = new Map(nodes.map(n => [n.id, n]))
-  const links = LINKS
-    .map(([a, b]) => ({ a: byId.get(a)!, b: byId.get(b)! }))
-    .filter(l => l.a && l.b)
-
-  // The app runs charge -12 / link distance 15 in graph units and then
-  // zoom-to-fits. Here the simulation runs directly in canvas pixels, which
-  // keeps nodes from overlapping at this size and uses the full width — the
-  // sidebar widget is nearly square, these panels are wide.
-  let box = { w: 320, h: props.height }
-
-  function tick() {
-    const linkDistance = Math.min(Math.max(box.w / 9, 26), 52)
-    const charge = -linkDistance * linkDistance * 1.15
-
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i]!
-      for (let j = i + 1; j < nodes.length; j++) {
-        const b = nodes[j]!
-        let dx = b.x - a.x
-        let dy = b.y - a.y
-        let d2 = dx * dx + dy * dy
-        if (d2 < 0.01) { dx = rand() - 0.5; dy = rand() - 0.5; d2 = 0.25 }
-        const d = Math.sqrt(d2)
-        const f = charge / d2
-        const fx = (dx / d) * f
-        const fy = (dy / d) * f
-        a.vx += fx; a.vy += fy
-        b.vx -= fx; b.vy -= fy
-      }
-    }
-
-    for (const l of links) {
-      const dx = l.b.x - l.a.x
-      const dy = l.b.y - l.a.y
-      const d = Math.hypot(dx, dy) || 0.01
-      const f = (d - linkDistance) * 0.09
-      const fx = (dx / d) * f
-      const fy = (dy / d) * f
-      l.a.vx += fx; l.a.vy += fy
-      l.b.vx -= fx; l.b.vy -= fy
-    }
-
-    // Pull toward the center, more gently across the x axis so the layout
-    // spreads into the width it has rather than balling up.
-    for (const n of nodes) {
-      n.vx -= n.x * 0.010
-      n.vy -= n.y * 0.026
-      n.vx *= 0.74
-      n.vy *= 0.74
-      n.x += n.vx
-      n.y += n.vy
-    }
-
-    // Separate overlapping dots — the app gets this free from d3's layout at
-    // its own scale; at this size it needs saying explicitly.
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i]!
-      for (let j = i + 1; j < nodes.length; j++) {
-        const b = nodes[j]!
-        const min = radiusFor(a.bloom) + radiusFor(b.bloom) + 7
-        const dx = b.x - a.x
-        const dy = b.y - a.y
-        const d = Math.hypot(dx, dy) || 0.01
-        if (d < min) {
-          const push = (min - d) / 2
-          a.x -= (dx / d) * push
-          a.y -= (dy / d) * push
-          b.x += (dx / d) * push
-          b.y += (dy / d) * push
-        }
-      }
-    }
-
-    // Keep everything inside the frame.
-    const padX = box.w / 2 - 12
-    const padY = box.h / 2 - 12
-    for (const n of nodes) {
-      const r = radiusFor(n.bloom)
-      n.x = Math.max(-padX + r, Math.min(padX - r, n.x))
-      n.y = Math.max(-padY + r, Math.min(padY - r, n.y))
-    }
-  }
-
-  function paint() {
-    const rect = cv!.getBoundingClientRect()
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const w = rect.width
-    const h = rect.height
-    if (cv!.width !== Math.round(w * dpr) || cv!.height !== Math.round(h * dpr)) {
-      cv!.width = Math.max(1, Math.round(w * dpr))
-      cv!.height = Math.max(1, Math.round(h * dpr))
-    }
-    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx!.clearRect(0, 0, w, h)
-
-    box = { w, h }
-    const px = (n: Node) => n.x + w / 2
-    const py = (n: Node) => n.y + h / 2
-
-    ctx!.lineWidth = 0.5
-    ctx!.strokeStyle = 'rgba(148, 163, 184, 0.28)'
-    for (const l of links) {
-      ctx!.beginPath()
-      ctx!.moveTo(px(l.a), py(l.a))
-      ctx!.lineTo(px(l.b), py(l.b))
-      ctx!.stroke()
-    }
-
-    for (const n of nodes) {
-      const x = px(n)
-      const y = py(n)
-      const r = radiusFor(n.bloom)
-
-      if (n.status === 'earned') {
-        ctx!.beginPath()
-        ctx!.arc(x, y, r + 4 * props.nodeScale, 0, Math.PI * 2)
-        ctx!.fillStyle = 'rgba(34, 197, 94, 0.2)'
-        ctx!.fill()
-      }
-      else if (n.status === 'available') {
-        ctx!.beginPath()
-        ctx!.arc(x, y, r + 3 * props.nodeScale, 0, Math.PI * 2)
-        ctx!.fillStyle = 'rgba(234, 179, 8, 0.15)'
-        ctx!.fill()
-      }
-
-      ctx!.beginPath()
-      ctx!.arc(x, y, r, 0, Math.PI * 2)
-      ctx!.fillStyle = n.status === 'earned'
-        ? '#22c55e'
-        : n.status === 'available' ? '#eab308' : 'rgba(100, 116, 139, 0.4)'
-      ctx!.fill()
-    }
-  }
-
-  // cooldownTicks(60): settle, then hold. Animated when it first scrolls into
-  // view so the layout visibly finds its shape, as it does in the app.
-  let ticks = 0
-  let raf: number | null = null
-  function settle() {
-    tick()
-    paint()
-    ticks++
-    if (ticks < 60) raf = requestAnimationFrame(settle)
-  }
-
-  function run() {
-    if (ticks >= 60) return
-    if (reduce) {
-      while (ticks < 60) { tick(); ticks++ }
-      paint()
-      return
-    }
-    raf = requestAnimationFrame(settle)
-  }
-
-  const io = new IntersectionObserver((entries) => {
-    if (entries[0]?.isIntersecting) { run(); io.disconnect() }
-  }, { threshold: 0.15 })
-  io.observe(cv)
-
-  // A resize changes the frame the simulation is solved in, so let it settle
-  // again rather than leaving nodes clamped against the old edges.
-  const ro = new ResizeObserver(() => {
-    const rect = cv.getBoundingClientRect()
-    if (Math.abs(rect.width - box.w) > 12) { ticks = Math.min(ticks, 40) }
-    paint()
-    if (ticks < 60) run()
-  })
-  ro.observe(cv)
-
-  onUnmounted(() => {
-    if (raf) cancelAnimationFrame(raf)
-    io.disconnect()
-    ro.disconnect()
-  })
+  return ids
 })
+const shown = computed<Set<string> | null>(() => focusedField.value
+  ? new Set(DOTS.filter(dot => dot.field === focusedField.value).map(dot => dot.id))
+  : neighborhood.value)
+
+const dots = computed(() => DOTS.map(dot => ({
+  ...dot,
+  r: radius(dot),
+  state: stateOf(dot),
+  color: `var(--atlas-field-${slotOf.get(dot.field)})`,
+  faded: shown.value !== null && !shown.value.has(dot.id),
+})))
+
+function lit(a: string, b: string): boolean {
+  return !focusedField.value && selectedId.value !== null && (a === selectedId.value || b === selectedId.value)
+}
+function emphasis(a: string, b: string): 'lit' | 'faded' | 'plain' {
+  if (lit(a, b)) return 'lit'
+  if (shown.value && !(shown.value.has(a) && shown.value.has(b))) return 'faded'
+  return 'plain'
+}
+const lines = computed(() => [
+  ...PREREQUISITES.map(([a, b]) => ({ key: `${a}>${b}`, a: byId.get(a)!, b: byId.get(b)!, related: false, emphasis: emphasis(a, b) })),
+  ...RELATED.map(([a, b]) => ({ key: `${a}~${b}`, a: byId.get(a)!, b: byId.get(b)!, related: true, emphasis: emphasis(a, b) })),
+])
+/** Arrowheads at the dependent end, drawn only for lit lines as the compact graph does. */
+const heads = computed(() => lines.value.filter(line => !line.related && line.emphasis === 'lit').map((line) => {
+  const dx = line.b.x - line.a.x
+  const dy = line.b.y - line.a.y
+  const length = Math.hypot(dx, dy) || 1
+  const ux = dx / length
+  const uy = dy / length
+  const tip = radius(line.b) + 1.5
+  const tx = line.b.x - ux * tip
+  const ty = line.b.y - uy * tip
+  const bx = tx - ux * 5
+  const by = ty - uy * 5
+  return { key: line.key, d: `M ${tx} ${ty} L ${bx - uy * 2.4} ${by + ux * 2.4} L ${bx + uy * 2.4} ${by - ux * 2.4} Z` }
+}))
+
+/** Names for the lit dots, each under its dot, or above, right or left when that side would overlap another name. */
+const names = computed(() => {
+  const ids = neighborhood.value
+  if (!ids || focusedField.value) return []
+  const placed: { x1: number, y1: number, x2: number, y2: number }[] = []
+  const out: { id: string, text: string, x: number, y: number, anchor: string, selected: boolean }[] = []
+  const order = [...ids].sort((a, b) => (a === selectedId.value ? -1 : b === selectedId.value ? 1 : 0))
+  for (const id of order) {
+    const dot = byId.get(id)!
+    const text = dot.name.length > 21 ? `${dot.name.slice(0, 19)}…` : dot.name
+    const w = text.length * 5.2
+    const r = radius(dot)
+    const sides = [
+      { x: dot.x, y: dot.y + r + 10, anchor: 'middle', box: [dot.x - w / 2, dot.y + r + 2, dot.x + w / 2, dot.y + r + 13] },
+      { x: dot.x, y: dot.y - r - 4, anchor: 'middle', box: [dot.x - w / 2, dot.y - r - 13, dot.x + w / 2, dot.y - r - 2] },
+      { x: dot.x + r + 4, y: dot.y + 3.5, anchor: 'start', box: [dot.x + r + 4, dot.y - 5, dot.x + r + 4 + w, dot.y + 6] },
+      { x: dot.x - r - 4, y: dot.y + 3.5, anchor: 'end', box: [dot.x - r - 4 - w, dot.y - 5, dot.x - r - 4, dot.y + 6] },
+    ]
+    const free = sides.find(({ box: [x1, y1, x2, y2] }) => x1! > -114 && x2! < 114
+      && !placed.some(p => x1! < p.x2 && x2! > p.x1 && y1! < p.y2 && y2! > p.y1))
+    if (!free) continue
+    const [x1, y1, x2, y2] = free.box as [number, number, number, number]
+    placed.push({ x1, y1, x2, y2 })
+    out.push({ id, text, x: free.x, y: free.y, anchor: free.anchor, selected: id === selectedId.value })
+  }
+  return out
+})
+
+function caption(dot: Dot): string {
+  const state = stateOf(dot)
+  if (state === 'earned') return `Earned · ${dot.rank! + 1} ${BLOOM[dot.rank!]}`
+  return state === 'ready-next' ? 'Ready next' : 'Ready'
+}
+function accessibleName(dot: Dot): string {
+  const state = stateOf(dot)
+  const words = state === 'earned' ? `earned, level ${dot.rank! + 1} ${BLOOM[dot.rank!]}` : state === 'ready-next' ? 'not earned yet, Ready next' : 'not earned yet'
+  return `${dot.name}, ${words}`
+}
+
+function select(id: string | null) {
+  selectedId.value = id === selectedId.value ? null : id
+}
+function toggleField(id: string) {
+  focusedField.value = focusedField.value === id ? null : id
+}
+function fieldEarned(id: string) {
+  const all = DOTS.filter(dot => dot.field === id)
+  return `${all.filter(dot => dot.rank !== undefined).length}/${all.length} earned`
+}
+function expand() {
+  go('skills', 'graph')
+}
+function openSkill(dot: Dot) {
+  say(`${dot.name} opens on its own skill page in the app.`)
+}
 </script>
 
 <template>
-  <div class="skill-graph">
-    <div class="graph-canvas" :style="{ height: `${props.height}px` }">
-      <canvas ref="canvas" aria-hidden="true" />
-      <span class="graph-expand" aria-hidden="true">
-        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
-        </svg>
-      </span>
+  <section class="sg" aria-label="Skill atlas">
+    <div class="sg-web">
+      <button class="sg-float sg-expand" type="button" aria-label="Expand skill graph" title="Expand skill graph" @click="expand">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" /></svg>
+      </button>
+      <svg
+        class="sg-graph"
+        viewBox="-116.3 -94.7 232.6 189.5"
+        preserveAspectRatio="xMidYMid meet"
+        role="group"
+        aria-label="Your skill web"
+        @click.self="select(null)"
+        @dblclick="expand"
+      >
+        <g class="sg-lines" aria-hidden="true">
+          <line
+            v-for="line in lines"
+            :key="line.key"
+            :class="[line.related ? 'sg-related' : 'sg-line', `is-${line.emphasis}`]"
+            :x1="line.a.x" :y1="line.a.y" :x2="line.b.x" :y2="line.b.y"
+          />
+          <path v-for="head in heads" :key="head.key" class="sg-head" :d="head.d" />
+        </g>
+        <g
+          v-for="dot in dots"
+          :key="dot.id"
+          class="sg-dot"
+          :class="[`is-${dot.state}`, { 'is-faded': dot.faded, 'is-selected': dot.id === selectedId }]"
+          :style="{ '--field': dot.color }"
+        >
+          <template v-if="dot.id === selectedId">
+            <circle class="sg-ring" :cx="dot.x" :cy="dot.y" :r="dot.r" />
+            <circle class="sg-gap" :cx="dot.x" :cy="dot.y" :r="dot.r" />
+          </template>
+          <circle class="sg-disc" :cx="dot.x" :cy="dot.y" :r="dot.r" />
+          <circle
+            class="sg-hit"
+            :cx="dot.x" :cy="dot.y" r="9"
+            role="button"
+            tabindex="0"
+            :aria-label="accessibleName(dot)"
+            :aria-pressed="dot.id === selectedId"
+            @click.stop="select(dot.id)"
+            @keydown.enter.prevent="select(dot.id)"
+            @keydown.space.prevent="select(dot.id)"
+          />
+        </g>
+        <text
+          v-for="name in names"
+          :key="name.id"
+          class="sg-name"
+          :class="{ 'is-selected': name.selected }"
+          :x="name.x" :y="name.y" :text-anchor="name.anchor"
+          aria-hidden="true"
+        >{{ name.text }}</text>
+      </svg>
+      <button class="sg-float sg-reset" type="button" aria-label="Reset zoom and moved dots">Reset</button>
     </div>
-
-    <template v-if="props.chrome">
-      <div class="graph-legend">
-        <span><i class="is-earned" />Earned ({{ earned }})</span>
-        <span><i class="is-available" />Available ({{ available }})</span>
-        <span><i class="is-locked" />Locked ({{ locked }})</span>
-      </div>
-      <p class="graph-progress">{{ earned }} / {{ total }} skills · dot size shows skill level</p>
-    </template>
-  </div>
+    <div class="sg-caption">
+      <template v-if="selected">
+        <p class="sg-caption-skill"><span class="sg-caption-name">{{ selected.name }}</span> <span>{{ caption(selected) }}</span></p>
+        <div class="sg-caption-actions">
+          <button type="button" :aria-label="`Open skill ${selected.name}`" @click="openSkill(selected)">Open skill</button>
+          <button type="button" :aria-label="`Expand ${selected.name} in the skill graph`" @click="expand">Expand <span aria-hidden="true">↗</span></button>
+        </div>
+      </template>
+      <p v-else>{{ counts.earned }} earned · {{ counts.ready }} Ready · {{ counts.total }} loaded skills</p>
+    </div>
+    <ul class="sg-fields">
+      <li v-for="field in FIELDS" :key="field.id" :style="{ '--field': `var(--atlas-field-${field.slot})` }">
+        <button class="sg-field" type="button" :aria-pressed="focusedField === field.id" @click="toggleField(field.id)">
+          <i class="sg-field-dot" aria-hidden="true" /><span>{{ field.name }}</span>
+          <small>{{ fieldEarned(field.id) }}</small>
+        </button>
+      </li>
+    </ul>
+  </section>
 </template>
+
+<style scoped>
+/* Sizes from SidebarSkillGraph.vue and WebGraphDots/Lines/Names.vue. */
+.sg { min-width: 0; color: var(--app-foreground); font-size: 12px; line-height: 1.5; }
+.sg button {
+  margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+  text-align: start; min-height: 36px; width: 100%; border-radius: 6px; padding: 6px; overflow-wrap: anywhere;
+}
+.sg button:hover { background: var(--app-muted); }
+.sg p { color: var(--app-muted-foreground); font-size: 11px; margin: 4px 6px; }
+.sg-web { position: relative; border: 1px solid var(--app-border); border-radius: 8px; overflow: clip; background: var(--app-background); }
+.sg-graph { display: block; width: 100%; height: 180px; cursor: grab; user-select: none; }
+.sg .sg-float {
+  position: absolute; z-index: 1; width: auto;
+  border: 1px solid color-mix(in srgb, var(--app-border) 70%, transparent);
+  background: color-mix(in srgb, var(--app-background) 62%, transparent); color: var(--app-muted-foreground);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); opacity: 0.78;
+  transition: opacity 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms cubic-bezier(0.22, 1, 0.36, 1), color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sg .sg-float:hover, .sg .sg-float:focus-visible { background: var(--app-background); color: var(--app-foreground); opacity: 1; }
+.sg .sg-expand { top: 4px; inset-inline-end: 4px; display: grid; place-items: center; width: 28px; min-height: 28px; padding: 0; border-radius: 8px; }
+.sg-expand svg { width: 14px; height: 14px; }
+.sg .sg-reset { bottom: 4px; inset-inline-end: 4px; min-height: 24px; padding: 2px 8px; border-radius: 999px; font-size: 11px; line-height: 1.2; }
+
+/* Lines: thin and light at rest, so the dots carry the small graph. */
+.sg-line, .sg-related { fill: none; stroke: var(--app-muted-foreground); stroke-width: 0.8; opacity: 0.24; vector-effect: non-scaling-stroke; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sg-related { stroke-dasharray: 2 3; stroke-linecap: round; }
+.sg-line.is-lit, .sg-related.is-lit { stroke: var(--app-foreground); stroke-width: 1.2; opacity: 0.8; }
+.sg-line.is-faded, .sg-related.is-faded { opacity: 0.08; }
+.sg-head { fill: var(--app-foreground); opacity: 0.8; }
+
+/* Dots, as the app's cascade resolves them in the compact graph: the
+   compact tint outranks the earned and Ready-next fills in both themes, so
+   every disc is the strong tint (size tells earned apart) and Ready next adds
+   its ring. */
+.sg-dot { transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sg-dot.is-faded { opacity: 0.3; }
+.sg-disc { fill: color-mix(in srgb, var(--field) 48%, var(--app-background)); }
+.dark .sg-disc { fill: color-mix(in srgb, var(--field) 58%, var(--app-background)); }
+.sg-dot.is-ready-next .sg-disc { stroke: var(--field); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.sg-ring, .sg-gap { fill: none; vector-effect: non-scaling-stroke; }
+.sg-ring { stroke: var(--app-primary); stroke-width: 8px; }
+.sg-gap { stroke: var(--app-background); stroke-width: 4px; }
+.sg-hit { fill: transparent; cursor: pointer; outline: none; }
+.sg-hit:focus-visible { stroke: var(--app-ring); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.sg-name {
+  font-size: 10.5px; font-weight: 550; fill: var(--app-foreground);
+  paint-order: stroke; stroke: var(--app-background); stroke-width: 3px; stroke-linejoin: round; pointer-events: none;
+}
+.sg-name.is-selected { fill: var(--app-primary); font-weight: 650; }
+
+.sg-caption { margin-block: 4px; }
+.sg-caption .sg-caption-skill { display: flex; flex-wrap: wrap; column-gap: 6px; }
+.sg-caption-name { min-width: 0; color: var(--app-foreground); font-weight: 600; font-size: 12px; overflow-wrap: anywhere; }
+.sg-caption-actions { display: flex; gap: 4px; margin: 2px 6px 0; }
+.sg .sg-caption-actions button { width: auto; min-height: 28px; padding: 3px 10px; border: 1px solid var(--app-border); font-weight: 600; }
+
+.sg-fields { list-style: none; margin: 2px 0 0; padding: 0; max-height: 7.75rem; overflow-y: auto; }
+.pw-window.is-inline .sg-fields { overflow: clip; overscroll-behavior: auto; }
+.sg .sg-field { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 6px; }
+.sg-field > span { flex: 1; min-width: 0; font-weight: 600; }
+.sg-field small { color: var(--app-muted-foreground); font-size: 11px; white-space: nowrap; }
+.sg .sg-field[aria-pressed='true'] { background: color-mix(in srgb, var(--field) 16%, transparent); box-shadow: inset 2px 0 0 var(--field); }
+.sg-field-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--field); }
+</style>

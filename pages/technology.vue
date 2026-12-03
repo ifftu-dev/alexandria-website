@@ -11,7 +11,7 @@
  * runs against preprod but does nothing in a build without a Blockfrost key.
  * The Sentinel panel is sample data — the shape of an integrity report, not a
  * reading taken from anyone. The music plugin has no grader. Practical-trade
- * review happens on the same node as the learner. And the organisation side is
+ * review happens on the same node as the learner. And the organization side is
  * finished in another repository that nobody is running.
  *
  * The rule this page keeps failing and re-learning: "the API could support X"

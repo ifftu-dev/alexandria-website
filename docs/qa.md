@@ -1,7 +1,7 @@
 # QA: manual checks
 
 Status: live
-Updated: 2026-12-01
+Updated: 2026-12-03
 
 Checks to run before shipping a page change: the responsive audit for every page, and the
 verify page checks below for any change to `/verify` or its verifier.
@@ -23,7 +23,7 @@ element that a clipping ancestor makes invisible rather than broken (decorative 
 outside their box on purpose), and inline links inside running text, which are not tap
 targets in the 40px sense and bury the standalone controls that are. It also uses flat
 `*.html` paths, because a local static server hands back a directory listing for
-`/recruiter` and would silently audit the wrong page.
+`/cloud` and would silently audit the wrong page.
 
 ## Verify page
 
