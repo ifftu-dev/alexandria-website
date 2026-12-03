@@ -59,3 +59,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify page in a browser, under its served headers
         run: npm run test:e2e:local
+      # The verifier site (ALEXANDRIA_SITE=verifier, verify-site/dist): only the
+      # verify page and its files, every header from one rule, and the page
+      # reaching a verdict under that policy.
+      - name: Build the verifier site
+        run: npm run generate:verifier
+        env:
+          NETLIFY: "true"
+      - name: Verifier site files, headers and redirects
+        run: npm run test:build:verifier
+      - name: Verifier site in a browser, under its served headers
+        run: npm run test:e2e:verifier
