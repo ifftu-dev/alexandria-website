@@ -1,7 +1,7 @@
 # Deployment
 
 Status: live
-Updated: 2026-12-01
+Updated: 2026-12-03
 
 ## Netlify build
 
@@ -19,7 +19,7 @@ The policy is not in `netlify.toml`. It is in `routeRules` in `nuxt.config.ts`, 
 - `/*`: the site policy. Allows the Plausible origin. The comments in `nuxt.config.ts` explain why `script-src` still allows `'unsafe-inline'`.
 - `/verify` and `/verify.html`: the verifier's own policy. No analytics origin, `'wasm-unsafe-eval'` so the WebAssembly verifier can compile, and `https://cloudflare-dns.com` in `connect-src` for the organisation lookup.
 
-Every policy lives in that one file because a browser enforces every policy header on a response, so a page given the site policy and its own would be held to both and refused the verifier. Netlify serves the last matching `_headers` rule for a header; `scripts/order-headers.mjs` sorts the rules broad to narrow so the `/verify` rules come last.
+For the marketing site, every policy lives in that one file because a browser enforces every policy header on a response, so a page given the site policy and its own would be held to both and refused the verifier. Netlify serves the last matching `_headers` rule for a header; `scripts/order-headers.mjs` sorts the rules broad to narrow so the `/verify` rules come last.
 
 A policy belongs to the document, so a client-side navigation into `/verify` keeps the previous page's policy and the verifier is refused. Every link to `/verify` is a full page load: `external` on `NuxtLink`, `location.assign` in the command palette, and `middleware/verify-full-load.global.ts` for anything else.
 
@@ -51,6 +51,41 @@ catch-all *after*. Order in that file is what makes them work.
 
 `/og-image.png` also redirects there, to `/og/home.jpg`, for anything that scraped the old
 card before the redesign.
+
+## Verifier site
+
+The same repository builds a second site that holds the verify page, the verifier files and their trust inputs, and nothing else: no analytics, forms, server functions or other pages. It is a separate Netlify project with its own publishing rights. `scripts/site-target.mjs` names the build variables and output directories:
+
+| Variable | Effect |
+|---|---|
+| `ALEXANDRIA_SITE=verifier` | Build the verifier site into `verify-site/dist/` instead of the marketing site into `dist/` |
+| `ALEXANDRIA_VERIFY_ORIGIN` | Marketing site only. When set to the verifier's origin (`https://` and a host, no path), `/verify`, `/verify/` and `/verify.html` answer 301 to `<origin>/verify`. The query is carried over and the browser keeps the fragment, so share links keep working. Unset, there is no redirect and `/verify` is served as before |
+
+What the verifier build changes:
+
+- Only `pages/verify.vue` is routed and prerendered. `verify-site/app.vue` and `verify-site/layout.vue` replace `app.vue` and the `landing` layout, so Plausible, the waiting list, search and structured data are not compiled in. Links to other pages are full loads, and the host sends those paths to the main site.
+- `public/` is not copied whole. Nuxt builds from a staged copy (`verify-site/.public/`, gitignored) holding only `VERIFIER_PUBLIC_FILES`: `verifier/`, `sample-share.json` and the icons.
+- Every response header comes from one rule, `verifierHeaders` in `scripts/site-target.mjs`, which `scripts/finish-output.mjs` writes to `verify-site/dist/_headers` after the build. Nothing is allowed by default; scripts come from the site itself, its inline scripts are named by hash and `'wasm-unsafe-eval'` lets the verifier compile; connections go to the site and `https://cloudflare-dns.com` only; workers, framing, form submissions and referrers are refused; HSTS is preload-eligible. No service worker is registered.
+- `verify-site/dist/_redirects` sends `/` to `/verify` and any path the site does not serve to the same path on the main site.
+
+Build and check it locally:
+
+```sh
+ALEXANDRIA_VERIFY_WASM_ARCHIVE=/path/to/alexandria-verify-wasm-<version>.tar.gz NETLIFY=true npm run generate:verifier
+npm run test:build:verifier   # files, headers, redirects
+npm run test:e2e:verifier     # the page under its served headers
+```
+
+### Setting up the verifier host
+
+The hosting project, DNS and account settings are the operator's job. In order:
+
+1. Create a second Netlify project from this repository with its base directory set to `verify-site`. Netlify then reads `verify-site/netlify.toml`, which sets `ALEXANDRIA_SITE=verifier`, builds from the repository root and publishes `verify-site/dist`. It declares no functions, plugins or headers; add none in the project settings.
+2. Restrict who can deploy it: production deploys from the main branch only, no deploys by hand.
+3. Add the `verify` subdomain of the site's domain as its custom domain and wait for the managed certificate.
+4. Check the live headers against `npm run test:build:verifier` output, for example `curl --head https://<verify-host>/verify`.
+5. Set `ALEXANDRIA_VERIFY_ORIGIN` to that origin in the marketing project's build environment and redeploy it. `/verify` on the marketing site now redirects.
+6. Only after that, the app's network profile may name the verifier's address for share links, so no released link points at the marketing site.
 
 ## Managed TLS for form submissions
 
