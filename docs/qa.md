@@ -1,7 +1,7 @@
 # QA: responsive checks
 
 Status: live
-Updated: 2026-10-27
+Updated: 2026-12-03
 
 Layout checks to run before shipping a page change.
 
@@ -20,4 +20,4 @@ element that a clipping ancestor makes invisible rather than broken (decorative 
 outside their box on purpose), and inline links inside running text, which are not tap
 targets in the 40px sense and bury the standalone controls that are. It also uses flat
 `*.html` paths, because a local static server hands back a directory listing for
-`/recruiter` and would silently audit the wrong page.
+`/cloud` and would silently audit the wrong page.

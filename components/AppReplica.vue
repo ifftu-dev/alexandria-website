@@ -1,27 +1,98 @@
 <script setup lang="ts">
 /**
- * Interactive replica of the Alexandria desktop shell.
+ * Interactive replica of the Alexandria app's shell, around the replica screens
+ * in components/app-replica/.
  *
- * Mirrors the real app: 3rem topbar with the alpha badge and ⌘K search,
- * a 15rem sidebar (Home / Opinions / Community / Skills & Credentials /
- * Goals plus the Live tutoring and Classrooms sections), and the four-tab
- * mobile bar that replaces the sidebar on narrow screens — see
- * AppSidebar.vue, AppTopBar.vue and MobileTabBar.vue in the app repo.
+ * Replicates, from the app's src/: App.vue and layouts/AppLayout.vue (topbar,
+ * sidebar beside the content, bottom bar, mobile tab bar, the chat button on
+ * narrow windows); components/layout/AppTopBar.vue, AppSidebar.vue,
+ * SidebarSkillGraph.vue (as SkillGraph.vue), AppBottomBar.vue,
+ * MobileTabBar.vue; components/omni/OmniSearch.vue with
+ * composables/useOmniSearch.ts. Breakpoints are container queries on `ar`, the
+ * replica's window, rather than media queries.
  *
- * Sizing is driven by a container query on the window itself rather than
- * the viewport, so the replica lays out correctly wherever it is embedded.
+ * Deliberate differences:
+ * - It sits in PreviewWindow: inline it never scrolls (every scroller is
+ *   clipped), and "Open full view" is where the content scrolls.
+ * - Below the md breakpoint it shows the phone app, so the sidebar toggle
+ *   (desktop only in the app) is hidden there; the tab bar sits in the flow
+ *   rather than fixed, which looks the same.
+ * - The signed-in name rotates (see NAMES), so the avatar shows its initial on
+ *   the profile color rather than an emoji avatar.
+ * - Pages the replica does not have (notifications, chat, profile, settings…)
+ *   answer with a short notice (`say`), styled like the app's own floating
+ *   tooltip, since the app has no toast.
+ * - The sync message in the bottom bar stays rather than fading after a check.
+ * - ⌘F/Ctrl+F and "/" open search only while the pointer or focus is inside the
+ *   window (or the full view is open), so the page keeps its own shortcuts.
  */
-type Screen = 'home' | 'opinions' | 'community' | 'skills' | 'goals' | 'tutoring' | 'classroom'
+import {
+  AppReplicaHome, LazyAppReplicaClassroom, LazyAppReplicaCommunity, LazyAppReplicaDiscussions,
+  LazyAppReplicaGoals, LazyAppReplicaSkills, LazyAppReplicaTutoring,
+} from '#components'
 
-const screen = ref<Screen>('home')
-const history = ref<Screen[]>(['home'])
+/**
+ * Home is the only screen the page prerenders, so the rest load as their own
+ * chunks: imported directly, every screen's styles would be inlined into the
+ * home page's HTML (some 240 KB of CSS nobody sees until they click). They are
+ * fetched once the browser is idle, so switching screens does not wait.
+ */
+const SCREENS = {
+  home: AppReplicaHome,
+  goals: LazyAppReplicaGoals,
+  discussions: LazyAppReplicaDiscussions,
+  community: LazyAppReplicaCommunity,
+  skills: LazyAppReplicaSkills,
+  tutoring: LazyAppReplicaTutoring,
+  classroom: LazyAppReplicaClassroom,
+} satisfies Record<AppReplicaScreen, unknown>
+
+interface Place { screen: AppReplicaScreen, detail?: string }
+
+const pw = ref<{ full: boolean } | null>(null)
+const full = computed(() => pw.value?.full ?? false)
+const shell = ref<HTMLElement | null>(null)
+const main = ref<HTMLElement | null>(null)
+const searchButton = ref<HTMLButtonElement | null>(null)
+
+// ─── Navigation, with the history the back and forward buttons walk ───
+
+const places = ref<Place[]>([{ screen: 'home' }])
 const cursor = ref(0)
-const collapsed = ref(false)
-const openSections = reactive({ tutoring: true, classrooms: true })
+const place = computed(() => places.value[cursor.value]!)
+const screen = computed(() => place.value.screen)
+const detail = computed(() => place.value.detail)
+const canGoBack = computed(() => cursor.value > 0)
+const canGoForward = computed(() => cursor.value < places.value.length - 1)
 
-const omniOpen = ref(false)
-const omniQuery = ref('')
-const omniInput = ref<HTMLInputElement | null>(null)
+function toTop() {
+  if (main.value) main.value.scrollTop = 0
+}
+
+function go(next: AppReplicaScreen, nextDetail?: string) {
+  themeMenuOpen.value = false
+  userMenuOpen.value = false
+  const current = place.value
+  if (current.screen !== next || current.detail !== nextDetail) {
+    places.value = [...places.value.slice(0, cursor.value + 1), { screen: next, detail: nextDetail }]
+    cursor.value = places.value.length - 1
+  }
+  nextTick(toTop)
+}
+
+function back() {
+  if (!canGoBack.value) return
+  cursor.value -= 1
+  nextTick(toTop)
+}
+
+function forward() {
+  if (!canGoForward.value) return
+  cursor.value += 1
+  nextTick(toTop)
+}
+
+// ─── The signed-in name ───
 
 /**
  * The person the replica is signed in as. It cycles so no single region reads as
@@ -50,155 +121,6 @@ const nameIndex = ref(0)
 const learner = computed(() => NAMES[nameIndex.value]!)
 const initial = computed(() => learner.value.slice(0, 1).toUpperCase())
 
-const verified = reactive<Record<string, 'idle' | 'checking' | 'done'>>({})
-const vote = ref<'for' | 'against' | 'abstain' | null>(null)
-const toast = ref('')
-const progress = ref(12)
-const root = ref<HTMLElement | null>(null)
-
-let toastTimer: ReturnType<typeof setTimeout> | null = null
-function say(message: string) {
-  toast.value = message
-  if (toastTimer) clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toast.value = '' }, 1900)
-}
-
-/**
- * Sidebar order, and the only place it is defined. Goals sits third rather than
- * being appended after the loop, so the sequence here is the sequence rendered;
- * its icon is concentric rings rather than a path, hence the `rings` flag.
- */
-const NAV: { key: string, label: string, d?: string, rings?: true }[] = [
-  { key: 'home', label: 'Home', d: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
-  { key: 'opinions', label: 'Discussions', d: 'M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z' },
-  { key: 'goals', label: 'Goals', rings: true },
-  { key: 'skills', label: 'Skills & Credentials', d: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z' },
-  { key: 'community', label: 'Community', d: 'M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3' },
-]
-
-const TABS = [
-  { key: 'home', label: 'Home', d: NAV[0]!.d! },
-  { key: 'tutoring', label: 'Tutoring', d: 'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z' },
-  { key: 'classroom', label: 'Classrooms', d: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' },
-  { key: 'skills', label: 'Skills', d: 'M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 0 0 1.946-.806 3.42 3.42 0 0 1 4.438 0 3.42 3.42 0 0 0 1.946.806 3.42 3.42 0 0 1 3.138 3.138 3.42 3.42 0 0 0 .806 1.946 3.42 3.42 0 0 1 0 4.438 3.42 3.42 0 0 0-.806 1.946 3.42 3.42 0 0 1-3.138 3.138 3.42 3.42 0 0 0-1.946.806 3.42 3.42 0 0 1-4.438 0 3.42 3.42 0 0 0-1.946-.806 3.42 3.42 0 0 1-3.138-3.138 3.42 3.42 0 0 0-.806-1.946 3.42 3.42 0 0 1 0-4.438 3.42 3.42 0 0 0 .806-1.946 3.42 3.42 0 0 1 3.138-3.138z' },
-] as const
-
-const CREDENTIALS = [
-  { id: 'c1', title: 'Root pass, 6G pipe', kind: 'Assessment', meta: 'did:key:z6Mkha…QYtP · ed25519', glyph: '✦' },
-  { id: 'c2', title: 'Weld symbol reading', kind: 'Course', meta: 'blake3:9f2c…e17a · anchored', glyph: '◈' },
-  { id: 'c3', title: 'Peer review · 14 submissions', kind: 'Contribution', meta: 'cardano:tx/8a41…c92f', glyph: '◎' },
-  { id: 'c4', title: 'Metallurgy basics', kind: 'Course', meta: 'did:key:z6Mkha…QYtP · ed25519', glyph: '◇' },
-]
-
-const OMNI = [
-  { group: 'Courses', title: 'Pipe welding fundamentals', kind: 'course', to: 'home' },
-  { group: 'Courses', title: 'Reading weld symbols', kind: 'course', to: 'home' },
-  { group: 'Courses', title: 'Guitar: fretboard theory', kind: 'plugin', to: 'home' },
-  { group: 'Skills', title: 'welding.pipe.6g', kind: 'skill', to: 'skills' },
-  { group: 'Skills', title: 'metallurgy.basics', kind: 'skill', to: 'skills' },
-  { group: 'Credentials', title: 'Root pass, 6G pipe', kind: 'signed', to: 'skills' },
-  { group: 'People', title: 'Ravi Kulkarni', kind: 'tutor', to: 'tutoring' },
-  { group: 'Classrooms', title: 'Welding · Batch 12', kind: '24 members', to: 'classroom' },
-  { group: 'Discussions', title: 'TIG-first curricula…', kind: 'debate', to: 'opinions' },
-  { group: 'Governance', title: '6G prerequisite proposal', kind: 'vote', to: 'community' },
-] as const
-
-const omniResults = computed(() => {
-  const q = omniQuery.value.trim().toLowerCase()
-  const hits = q
-    ? OMNI.filter(i => i.title.toLowerCase().includes(q) || i.group.toLowerCase().includes(q))
-    : [...OMNI]
-  const grouped: { group: string, items: typeof hits }[] = []
-  for (const item of hits) {
-    const last = grouped[grouped.length - 1]
-    if (last && last.group === item.group) last.items.push(item)
-    else grouped.push({ group: item.group, items: [item] })
-  }
-  return grouped
-})
-
-function show(next: Screen) {
-  screen.value = next
-  if (next === 'home') {
-    progress.value = 12
-    setTimeout(() => { progress.value = 58 }, 60)
-  }
-}
-
-function go(next: Screen) {
-  if (history.value[cursor.value] === next) { show(next); return }
-  history.value = history.value.slice(0, cursor.value + 1)
-  history.value.push(next)
-  cursor.value = history.value.length - 1
-  show(next)
-}
-
-function back() {
-  if (cursor.value === 0) return
-  cursor.value -= 1
-  show(history.value[cursor.value]!)
-}
-
-function forward() {
-  if (cursor.value >= history.value.length - 1) return
-  cursor.value += 1
-  show(history.value[cursor.value]!)
-}
-
-function openOmni() {
-  omniOpen.value = true
-  omniQuery.value = ''
-  nextTick(() => omniInput.value?.focus())
-}
-
-function pickOmni(to: string) {
-  go(to as Screen)
-  omniOpen.value = false
-}
-
-function omniEnter() {
-  const first = omniResults.value[0]?.items[0]
-  if (first) pickOmni(first.to)
-}
-
-function verify(id: string) {
-  if (verified[id] === 'done') return
-  verified[id] = 'checking'
-  const reduce = import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  setTimeout(() => {
-    verified[id] = 'done'
-    // Depiction, not a measurement: no signature is checked here. The real
-    // check lives on /verify and runs Ed25519 in the page. Announcing a
-    // timing or a network count for something that did not happen would be
-    // inventing evidence on the one page that argues you should not need to
-    // trust us.
-    say('Verified — in the app this is a local signature check')
-  }, reduce ? 0 : 620)
-}
-
-function castVote(choice: 'for' | 'against' | 'abstain') {
-  vote.value = choice
-}
-
-/**
- * "/" or ⌘K opens search, matching the app's own shortcut — but only while the
- * pointer or focus is actually inside this window. The site has its own `/`
- * palette now, and a decorative replica should not take a global key away from
- * it just for being on screen.
- */
-function onKeydown(e: KeyboardEvent) {
-  const el = document.activeElement
-  const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
-  const isK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'
-  if (!isK && (typing || e.key !== '/')) return
-  const node = root.value
-  if (!node) return
-  const engaged = node.matches(':hover') || node.contains(el)
-  if (!engaged) return
-  e.preventDefault()
-  openOmni()
-}
-
 /**
  * Advance the name roughly once a second. The hero is often on screen for only a
  * few seconds, and a name that turns over slowly reads as a hard-coded one to
@@ -226,14 +148,273 @@ function onVisibility() {
   else startNames()
 }
 
+// ─── Notices for what the replica does not carry out ───
+
+const toast = ref('')
+let toastTimer: ReturnType<typeof setTimeout> | null = null
+function say(message: string) {
+  toast.value = message
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.value = '' }, 2600)
+}
+
+provide(APP_REPLICA, { go, detail, say, learner, full })
+
+// ─── Platform words for the shortcuts ───
+
+const apple = ref(true)
+const combo = (key: string, shift = false) => apple.value ? `⌘${shift ? '⇧' : ''}${key}` : `Ctrl+${shift ? 'Shift+' : ''}${key}`
+
+// ─── Topbar ───
+
+const collapsed = ref(false)
+const { theme: siteTheme, setTheme } = useTheme()
+/** The site's choice once hydrated; "system" before, as the prerendered page has it. */
+const mounted = ref(false)
+const theme = computed(() => mounted.value ? siteTheme.value : 'system')
+const themeMenuOpen = ref(false)
+const userMenuOpen = ref(false)
+const themeMenu = ref<HTMLElement | null>(null)
+const userMenu = ref<HTMLElement | null>(null)
+const unread = 2
+
+const THEME_ICONS = {
+  light: 'M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z',
+  dark: 'M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z',
+  system: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+} as const
+const THEMES = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'System' },
+] as const
+
+function selectTheme(value: 'light' | 'dark' | 'system') {
+  setTheme(value)
+  themeMenuOpen.value = false
+}
+
+const USER_MENU = [
+  { label: 'My Profile', notice: 'Your profile opens here in the app.', d: 'M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z' },
+  { label: 'Sponsor', notice: 'Sponsoring opens here in the app.', d: 'M3 21v-2a4 4 0 014-4h10a4 4 0 014 4v2M7 7a4 4 0 108 0 4 4 0 00-8 0z' },
+  { label: 'My Reputation', notice: 'Your reputation opens here in the app.', d: 'M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z' },
+  { label: 'Sentinel', notice: 'Sentinel, the assessment integrity view, opens here in the app.', d: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z' },
+  { label: 'Activity log', notice: 'Your activity log opens here in the app.', d: 'M9 12h6m-6 4h6M9 8h6M5.25 3.75h13.5v16.5H5.25z' },
+  { label: 'Settings', notice: 'Settings open here in the app.', d: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z' },
+  { label: 'Enter diagnostics', notice: 'Diagnostics shows technical tools in the app.', d: 'M9.75 3.75h4.5m-6 0h7.5l-.75 4.5 3.75 7.5A3 3 0 0116.07 20.25H7.93a3 3 0 01-2.68-4.5L9 8.25l-.75-4.5z' },
+] as const
+
+function fromUserMenu(notice: string) {
+  userMenuOpen.value = false
+  say(notice)
+}
+
+function onDocumentClick(event: MouseEvent) {
+  const target = event.target as Node
+  if (themeMenu.value && !themeMenu.value.contains(target)) themeMenuOpen.value = false
+  if (userMenu.value && !userMenu.value.contains(target)) userMenuOpen.value = false
+}
+
+// ─── Sidebar ───
+
+const NAV = [
+  { screen: 'home', label: 'Home', d: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
+  { screen: 'discussions', label: 'Discussions', d: 'M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z' },
+  { screen: 'community', label: 'Community', d: 'M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3' },
+  { screen: 'skills', label: 'Skills & Credentials', d: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z' },
+  { screen: 'goals', label: 'Goals', d: '' },
+] as const
+const SKILLS_ICON = NAV[3].d
+const TUTORING_ICON = 'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z'
+const CLASSROOMS_ICON = 'M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z'
+
+const SESSIONS = [
+  { id: 's-root-pass', title: '6G root pass review', status: 'active' },
+  { id: 's-isometric', title: 'Reading isometric drawings', status: 'ended' },
+  { id: 's-solar-load', title: 'Solar load calculation', status: 'cancelled' },
+].map(s => ({ ...s, initials: s.title.split(' ').slice(0, 2).map(w => w[0] ?? '').join('').toUpperCase() }))
+
+const CLASSROOMS = [
+  { id: 'c-welding', name: 'Welding · Batch 12', members: 24, icon: '🔥' },
+  { id: 'c-solar', name: 'Solar installers circle', members: 41, icon: '☀️' },
+]
+
+const sections = reactive({ tutoring: true, classrooms: true })
+
+// ─── Mobile tab bar ───
+
+const TABS = [
+  { screen: 'home', label: 'Home', d: NAV[0].d },
+  { screen: 'tutoring', label: 'Live Tutoring', d: TUTORING_ICON },
+  { screen: 'classroom', label: 'Classrooms', d: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253' },
+  { screen: 'skills', label: 'Skill Graph', d: 'M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 0 0 1.946-.806 3.42 3.42 0 0 1 4.438 0 3.42 3.42 0 0 0 1.946.806 3.42 3.42 0 0 1 3.138 3.138 3.42 3.42 0 0 0 .806 1.946 3.42 3.42 0 0 1 0 4.438 3.42 3.42 0 0 0-.806 1.946 3.42 3.42 0 0 1-3.138 3.138 3.42 3.42 0 0 0-1.946.806 3.42 3.42 0 0 1-4.438 0 3.42 3.42 0 0 0-1.946-.806 3.42 3.42 0 0 1-3.138-3.138 3.42 3.42 0 0 0-.806-1.946 3.42 3.42 0 0 1 0-4.438 3.42 3.42 0 0 0 .806-1.946 3.42 3.42 0 0 1 3.138-3.138z' },
+] as const
+
+// ─── Omni search ───
+
+type OmniType = 'skill' | 'course' | 'catalog' | 'classroom'
+interface OmniItem { id: string, type: OmniType, title: string, subtitle?: string, to?: Place, notice?: string }
+
+const GROUPS: { type: OmniType, label: string }[] = [
+  { type: 'skill', label: 'Skills' },
+  { type: 'course', label: 'Courses' },
+  { type: 'catalog', label: 'Public catalog' },
+  { type: 'classroom', label: 'Classrooms' },
+]
+const COURSE_NOTICE = 'The course player opens here in the app.'
+const skill = (title: string, subtitle: string, credential?: string): OmniItem => ({
+  id: `skill:${title}`, type: 'skill', title, subtitle, to: { screen: 'skills', detail: credential ?? 'browse' },
+})
+const OMNI: OmniItem[] = [
+  skill('Welding safety', 'Apply · Health & safety', 'cred-welding-safety'),
+  skill('Workshop first aid', 'Apply · Health & safety'),
+  skill('Metallurgy basics', 'Understand · Welding & fabrication', 'cred-metallurgy'),
+  skill('Weld symbol reading', 'Understand · Welding & fabrication', 'cred-weld-symbols'),
+  skill('Pipe welding 6G position', 'Apply · Welding & fabrication'),
+  skill('TIG welding', 'Apply · Welding & fabrication'),
+  skill('Non-destructive testing', 'Analyze · Welding & fabrication'),
+  skill('Pressure vessel welding', 'Evaluate · Welding & fabrication'),
+  skill('Solar site survey', 'Apply · Renewable energy'),
+  skill('Solar inverter sizing', 'Analyze · Renewable energy'),
+  skill('Bookkeeping basics', 'Apply · Business', 'cred-bookkeeping'),
+  skill('Spoken English B1', 'Apply · Languages', 'cred-english'),
+  ...[
+    ['Pipe welding fundamentals', 'Kalinga Technical Institute'],
+    ['Reading weld symbols', 'Ravi Kumar'],
+    ['Solar panel installation basics', 'Wei Chen'],
+    ['Bookkeeping for small workshops', 'Amara Okafor'],
+    ['Spoken English for the workplace', 'Sofia Reyes'],
+    ['Guitar: fretboard theory', 'Lucas Moreau'],
+  ].map(([title, subtitle]): OmniItem => ({ id: `course:${title}`, type: 'course', title: title!, subtitle, notice: COURSE_NOTICE })),
+  ...[
+    ['Arc welding safety', 'Safe setup, fumes and eye protection for arc welding'],
+    ['Electrical wiring basics', 'Circuits, cable sizing and safe connections'],
+    ['Customer service essentials', 'Quoting, follow-up and handling complaints'],
+  ].map(([title, subtitle]): OmniItem => ({ id: `catalog:${title}`, type: 'catalog', title: title!, subtitle, notice: COURSE_NOTICE })),
+  { id: 'classroom:c-welding', type: 'classroom', title: 'Welding · Batch 12', subtitle: 'Pipe welding practice group: 6G positions, root passes and bend-test prep.', to: { screen: 'classroom', detail: 'c-welding' } },
+  { id: 'classroom:c-solar', type: 'classroom', title: 'Solar installers circle', subtitle: 'Site surveys, panel mounting and small-business tips for rooftop solar installers.', to: { screen: 'classroom', detail: 'c-solar' } },
+]
+
+const omniOpen = ref(false)
+const omniQuery = ref('')
+const omniIndex = ref(0)
+const omniInput = ref<HTMLInputElement | null>(null)
+const omniList = ref<HTMLElement | null>(null)
+const recents = ref<OmniItem[]>([])
+
+const omniResults = computed<OmniItem[]>(() => {
+  const q = omniQuery.value.trim().toLowerCase()
+  if (!q) return recents.value
+  const hits = OMNI.filter(item => item.title.toLowerCase().includes(q) || item.subtitle?.toLowerCase().includes(q))
+  return GROUPS.flatMap(group => hits.filter(item => item.type === group.type).slice(0, 5))
+})
+const omniSections = computed(() => omniQuery.value.trim()
+  ? GROUPS.map(group => ({
+      key: group.type,
+      label: group.label,
+      rows: omniResults.value.map((item, index) => ({ item, index })).filter(row => row.item.type === group.type),
+    })).filter(section => section.rows.length > 0)
+  : [{ key: 'recent', label: '', rows: omniResults.value.map((item, index) => ({ item, index })) }])
+
+async function openOmni() {
+  themeMenuOpen.value = false
+  userMenuOpen.value = false
+  omniOpen.value = true
+  omniQuery.value = ''
+  omniIndex.value = 0
+  await nextTick()
+  omniInput.value?.focus({ preventScroll: true })
+}
+
+function closeOmni() {
+  omniOpen.value = false
+  omniQuery.value = ''
+  searchButton.value?.focus({ preventScroll: true })
+}
+
+function pickOmni(index: number) {
+  const item = omniResults.value[index]
+  if (!item) return
+  recents.value = [item, ...recents.value.filter(r => r.id !== item.id)].slice(0, 8)
+  closeOmni()
+  if (item.to) go(item.to.screen, item.to.detail)
+  else if (item.notice) say(item.notice)
+}
+
+function onOmniInput(event: Event) {
+  omniQuery.value = (event.target as HTMLInputElement).value
+  omniIndex.value = 0
+}
+
+async function onOmniKeydown(event: KeyboardEvent) {
+  const total = omniResults.value.length
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeOmni()
+  }
+  else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+    event.preventDefault()
+    closeOmni()
+  }
+  else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    if (!total) return
+    omniIndex.value = (omniIndex.value + (event.key === 'ArrowDown' ? 1 : -1) + total) % total
+    await nextTick()
+    omniList.value?.querySelector('[data-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }
+  else if (event.key === 'Enter') {
+    event.preventDefault()
+    pickOmni(omniIndex.value)
+  }
+}
+
+// ─── Keys ───
+
+/** Shortcuts belong to the replica only while somebody is using it. */
+function engaged(): boolean {
+  if (full.value) return true
+  const win = shell.value?.closest('.pw-window')
+  return !!win && (win.matches(':hover') || win.contains(document.activeElement))
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    if (themeMenuOpen.value || userMenuOpen.value) {
+      themeMenuOpen.value = false
+      userMenuOpen.value = false
+      event.preventDefault()
+    }
+    return
+  }
+  if (omniOpen.value) return
+  const el = document.activeElement
+  const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
+  const search = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f'
+  const slash = event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey
+  if ((!search && !slash) || !engaged()) return
+  event.preventDefault()
+  // The site's own "/" palette listens on window too; this one wins inside the replica.
+  event.stopImmediatePropagation()
+  openOmni()
+}
+
 onMounted(() => {
-  show('home')
-  window.addEventListener('keydown', onKeydown)
+  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ?? navigator.platform
+  apple.value = /mac|iphone|ipad/i.test(platform)
+  mounted.value = true
+  window.addEventListener('keydown', onKeydown, true)
+  document.addEventListener('click', onDocumentClick)
   document.addEventListener('visibilitychange', onVisibility)
   startNames()
+  // Fetch the other screens' chunks while nothing else is happening.
+  const prefetch = () => Object.values(SCREENS).forEach(c => (c as { __asyncLoader?: () => Promise<unknown> }).__asyncLoader?.())
+  if ('requestIdleCallback' in window) requestIdleCallback(prefetch, { timeout: 4000 })
+  else setTimeout(prefetch, 2000)
 })
 onUnmounted(() => {
-  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('keydown', onKeydown, true)
+  document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('visibilitychange', onVisibility)
   stopNames()
   if (toastTimer) clearTimeout(toastTimer)
@@ -241,818 +422,698 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="root" class="app-replica" :class="{ collapsed }">
-    <!-- topbar -->
-    <div class="tb">
-      <div class="tb-lights"><i style="background:#FF5F57" /><i style="background:#FEBC2E" /><i style="background:#28C840" /></div>
-      <button class="tb-ico" type="button" aria-label="Toggle sidebar" @click="collapsed = !collapsed">
-        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
-      </button>
-      <button class="tb-ico" type="button" aria-label="Back" :disabled="cursor === 0" @click="back">
-        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
-      </button>
-      <button class="tb-ico" type="button" aria-label="Forward" :disabled="cursor >= history.length - 1" @click="forward">
-        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
-      </button>
-      <span class="tb-alpha">Alpha</span>
-
-      <div class="tb-searchwrap">
-        <button class="tb-search" type="button" @click="openOmni">
-          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" /></svg>
-          <span>Search courses, skills, people…</span>
-          <kbd>⌘K</kbd>
-        </button>
-      </div>
-
-      <div class="tb-right">
-        <span class="tb-net"><i />Connected</span>
-        <button class="tb-av" type="button" :title="`${learner} · local profile`" @click="say('Local profile — nothing stored on a server')">
-          <Transition name="nm" mode="out-in"><span :key="initial">{{ initial }}</span></Transition>
-        </button>
-      </div>
-    </div>
-
-    <div class="app-body">
-      <!-- sidebar -->
-      <aside class="sb">
-        <nav class="sb-nav">
+  <PreviewWindow
+    ref="pw"
+    label="Alexandria app preview"
+    title="App preview · demo data"
+    window-class="app-replica"
+    frame-class="ar-frame"
+  >
+    <div ref="shell" class="ar-app" :class="{ 'is-collapsed': collapsed }">
+      <!-- ═══ Topbar (AppTopBar.vue) ═══ -->
+      <header class="ar-topbar">
+        <div class="ar-topbar-left">
           <button
-            v-for="item in NAV"
-            :key="item.key"
+            class="ar-icon-btn ar-sidebar-toggle"
             type="button"
-            class="sb-item"
-            :class="{ on: screen === item.key }"
-            @click="go(item.key as Screen)"
+            :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+            :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+            @click="collapsed = !collapsed"
           >
-            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
-              <template v-if="item.rings">
-                <circle cx="12" cy="12" r="8.25" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" />
-              </template>
-              <path v-else stroke-linecap="round" stroke-linejoin="round" :d="item.d" />
+            <svg class="ar-i18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+              <rect x="3" y="3" width="18" height="18" rx="3" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M9 3v18" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span class="sb-label">{{ item.label }}</span>
           </button>
-
-          <div class="sb-sep" />
-
-          <div class="sb-sec" :class="{ closed: !openSections.tutoring }">
-            <button type="button" @click="openSections.tutoring = !openSections.tutoring">Live tutoring</button>
-            <svg class="cv" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
-          </div>
-          <div v-show="openSections.tutoring" class="sb-rows">
-            <button type="button" class="sb-row" @click="go('tutoring')">
-              <span class="in">RK</span><span class="tt">Ravi K · System Design</span><span class="sb-live" />
-            </button>
-            <button type="button" class="sb-row" @click="go('tutoring')">
-              <span class="in">AM</span><span class="tt">Aisha M · 6G root pass</span>
-            </button>
-          </div>
-
-          <div class="sb-sec" :class="{ closed: !openSections.classrooms }">
-            <button type="button" @click="openSections.classrooms = !openSections.classrooms">Classrooms</button>
-            <svg class="cv" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
-          </div>
-          <div v-show="openSections.classrooms" class="sb-rows">
-            <button type="button" class="sb-row" @click="go('classroom')">
-              <span class="in">SD</span><span class="tt">System Design · Cohort 4</span><span class="mt">24</span>
-            </button>
-            <button type="button" class="sb-row" @click="go('classroom')">
-              <span class="in">W</span><span class="tt">Welding · Batch 12</span><span class="mt">24</span>
-            </button>
-          </div>
-        </nav>
-
-        <!-- Skill graph widget, pinned to the foot of the sidebar as in the app -->
-        <div v-show="!collapsed" class="sb-graph">
-          <SkillGraph :height="150" :node-scale="0.5" />
+          <button class="ar-icon-btn" type="button" :disabled="!canGoBack" :aria-disabled="!canGoBack" aria-label="Go back" title="Back" @click="back">
+            <svg class="ar-i17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <button class="ar-icon-btn" type="button" :disabled="!canGoForward" :aria-disabled="!canGoForward" aria-label="Go forward" title="Forward" @click="forward">
+            <svg class="ar-i17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+          </button>
+          <span class="ar-alpha" title="Pre-release v0.11.2-alpha — not for production use">Alpha</span>
         </div>
-      </aside>
 
-      <!-- main -->
-      <main class="main">
-        <!-- HOME -->
-        <section v-if="screen === 'home'" class="scr">
-          <p class="greet">Good evening, <Transition name="nm" mode="out-in"><span :key="learner" class="greet-name">{{ learner }}</span></Transition></p>
-          <p class="greet-sub">3 peers nearby are sharing courses you follow</p>
+        <div class="ar-search-wrap">
+          <button ref="searchButton" type="button" class="ar-search" aria-label="Open search" @click="openOmni">
+            <svg class="ar-search-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            <span class="ar-search-placeholder ar-search-long">Search skills, courses, community groups…</span>
+            <span class="ar-search-placeholder ar-search-short">Search</span>
+            <kbd class="ar-search-kbd">{{ combo('F') }}</kbd>
+          </button>
+        </div>
 
-          <button type="button" class="card resume" @click="say('Opens the lesson player — full-bleed, works offline')">
-            <span class="play">▶</span>
-            <span class="resume-body">
-              <span class="kicker">Resume</span>
-              <span class="ttl">Root pass, 6G pipe</span>
-              <span class="meta">Structural welding · module 7 of 12 · assessed on device</span>
-              <span class="prog"><i :style="{ width: `${progress}%` }" /></span>
-            </span>
+        <div class="ar-topbar-right">
+          <div class="ar-status"><span class="ar-status-dot" />Connected</div>
+
+          <button class="ar-icon-btn ar-bell" type="button" :aria-label="`Notifications, ${unread} unread`" :title="`Notifications, ${unread} unread`" @click="say('Your notifications open here in the app.')">
+            <svg class="ar-i18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
+            <span class="ar-bell-count" aria-hidden="true">{{ unread }}</span>
           </button>
 
-          <div class="sec-h"><b>Your goal</b><button type="button" @click="go('goals')">All goals</button></div>
-          <div class="card goal">
-            <span class="ring" style="--p:58"><span>58%</span></span>
-            <span>
-              <span class="goal-t">Become an Engineering Manager</span>
-              <span class="goal-m">4 of 7 skills at Apply · 2 mentoring attestations to go</span>
-            </span>
+          <div class="ar-chat">
+            <button class="ar-icon-btn" type="button" aria-label="Chat" :title="`Chat ${combo('J')}`" @click="say('Chat opens beside the page in the app.')">
+              <svg class="ar-i18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z" /><path stroke-linecap="round" d="M8 10h8M8 13h5" /></svg>
+            </button>
           </div>
 
-          <div class="sec-h"><b>Skill graph</b><button type="button" @click="go('skills')">Open graph</button></div>
-          <div class="card">
-            <div class="graph">
-              <button type="button" class="node lv3" @click="say('metallurgy.basics — open in the skill graph')">metallurgy.basics</button>
-              <button type="button" class="node lv3" @click="say('welding.safety — open in the skill graph')">welding.safety</button>
-              <button type="button" class="node lv2" @click="say('welding.pipe.6g — open in the skill graph')">welding.pipe.6g</button>
-              <button type="button" class="node" @click="say('welding.tig — open in the skill graph')">welding.tig</button>
-              <button type="button" class="node" @click="say('inspection.ndt — open in the skill graph')">inspection.ndt</button>
-            </div>
-            <p class="hint">Bloom levels · filled = Apply or above</p>
-          </div>
-
-          <div class="sec-h"><b>Continue learning</b><button type="button" @click="go('skills')">See all</button></div>
-          <div class="grid3">
-            <div class="ccard"><div class="thumb" /><div class="cb"><div class="ct">Pipe welding fundamentals</div><div class="cm">7/12 · offline</div></div></div>
-            <div class="ccard"><div class="thumb" /><div class="cb"><div class="ct">Reading weld symbols</div><div class="cm">3/8 · offline</div></div></div>
-            <div class="ccard"><div class="thumb" /><div class="cb"><div class="ct">Guitar: fretboard theory</div><div class="cm">1/10 · plugin</div></div></div>
-          </div>
-
-          <div class="sec-h"><b>Recommended for you</b><button type="button" @click="go('skills')">Browse</button></div>
-          <div class="grid3">
-            <div class="ccard"><div class="thumb" /><div class="cb"><div class="ct">NDT basics: visual inspection</div><div class="cm">Free · 9 lessons</div></div></div>
-            <div class="ccard"><div class="thumb" /><div class="cb"><div class="ct">Metallurgy for welders</div><div class="cm">Free · 14 lessons</div></div></div>
-            <div class="ccard"><div class="thumb" /><div class="cb"><div class="ct">Rigging &amp; site safety</div><div class="cm">Free · 6 lessons</div></div></div>
-          </div>
-        </section>
-
-        <!-- OPINIONS -->
-        <section v-else-if="screen === 'opinions'" class="scr">
-          <p class="greet">Discussions</p>
-          <p class="greet-sub">Credentialed takes from practitioners who hold the skill</p>
-          <div class="op">
-            <div class="op-h"><span class="av">RK</span><span class="nm">Ravi Kulkarni</span><span class="cr">Welding · Create</span></div>
-            <p>TIG-first curricula waste beginners' time. Start on stick — the feedback loop teaches puddle control faster, and the transfer to TIG is close to free.</p>
-            <div class="op-bar"><i style="width:64%;background:rgb(var(--app-primary))" /><i style="width:36%;background:rgb(var(--app-muted))" /></div>
-            <div class="op-meta"><span>64% of credentialed welders agree</span><span>142 weighted votes</span></div>
-          </div>
-          <div class="op">
-            <div class="op-h"><span class="av">AM</span><span class="nm">Aisha Mensah</span><span class="cr">Music · Evaluate</span></div>
-            <p>Ear training before notation. Notation is a compression format for something you should already be able to hear.</p>
-            <div class="op-bar"><i style="width:41%;background:rgb(var(--app-primary))" /><i style="width:59%;background:rgb(var(--app-muted))" /></div>
-            <div class="op-meta"><span>41% agree — genuinely contested</span><span>88 weighted votes</span></div>
-          </div>
-          <p class="hint">Weight comes from credentials in that skill, not follower counts.</p>
-        </section>
-
-        <!-- COMMUNITY -->
-        <section v-else-if="screen === 'community'" class="scr">
-          <p class="greet">Community</p>
-          <p class="greet-sub">Welding · governance</p>
-          <div class="card">
-            <div class="gov-t">Add 6G position to the pipe-welding prerequisite chain</div>
-            <div class="gov-stage">
-              <span class="on">Draft</span><span class="on">Committee</span><span class="on">Public vote</span><span>Anchored</span>
-            </div>
-            <p class="hint">Voting closes in 3 days. Your vote is weighted by your credentials in <b>welding.*</b>.</p>
-            <div class="gov-vote">
-              <button type="button" :class="{ cast: vote === 'for' }" @click="castVote('for')">Vote for</button>
-              <button type="button" :class="{ cast: vote === 'against' }" @click="castVote('against')">Vote against</button>
-              <button type="button" :class="{ cast: vote === 'abstain' }" @click="castVote('abstain')">Abstain</button>
-            </div>
-            <p class="hint">
-              {{ vote
-                ? 'Vote recorded and weighted by your welding credentials. The result anchors on-chain when voting closes.'
-                : 'You are eligible: 4 credentials at Apply or above in this subject.' }}
-            </p>
-          </div>
-          <div class="sec-h"><b>Recently anchored</b></div>
-          <div class="card hint">Renamed <b>welding.mig</b> → <b>welding.gmaw</b> · anchored on-chain 12 days ago · 89% for</div>
-        </section>
-
-        <!-- SKILLS -->
-        <section v-else-if="screen === 'skills'" class="scr">
-          <p class="greet">Skills &amp; Credentials</p>
-          <p class="greet-sub">Signed under your identity — verify any of them offline</p>
-          <div v-for="c in CREDENTIALS" :key="c.id" class="cred">
-            <span class="seal">{{ c.glyph }}</span>
-            <span class="cred-body">
-              <span class="t">{{ c.title }} <span class="kind">{{ c.kind }}</span></span>
-              <span class="m">{{ c.meta }}</span>
-            </span>
+          <div ref="themeMenu" class="ar-menu-anchor">
             <button
+              class="ar-icon-btn"
               type="button"
-              class="vf"
-              :class="{ ok: verified[c.id] === 'done' }"
-              @click="verify(c.id)"
+              aria-haspopup="listbox"
+              :aria-expanded="themeMenuOpen"
+              :aria-label="`Current theme: ${theme}. Tap to change.`"
+              @click.stop="themeMenuOpen = !themeMenuOpen; userMenuOpen = false"
             >
-              {{ verified[c.id] === 'done' ? '✓ Genuine' : verified[c.id] === 'checking' ? 'Checking…' : 'Verify' }}
+              <svg class="ar-i18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" :d="THEME_ICONS[theme]" /></svg>
+            </button>
+            <Transition name="ar-menu">
+              <div v-if="themeMenuOpen" class="ar-theme-menu" role="listbox" aria-label="Theme">
+                <div class="ar-theme-menu-inner">
+                  <button
+                    v-for="opt in THEMES"
+                    :key="opt.value"
+                    type="button"
+                    class="ar-theme-option"
+                    :class="{ 'is-on': theme === opt.value }"
+                    role="option"
+                    :aria-selected="theme === opt.value"
+                    @click="selectTheme(opt.value)"
+                  >
+                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" :d="THEME_ICONS[opt.value]" /></svg>
+                    {{ opt.label }}
+                  </button>
+                </div>
+              </div>
+            </Transition>
+          </div>
+
+          <div ref="userMenu" class="ar-menu-anchor">
+            <button
+              class="ar-avatar"
+              type="button"
+              :aria-label="`Account menu for ${learner}`"
+              aria-haspopup="true"
+              :aria-expanded="userMenuOpen"
+              @click.stop="userMenuOpen = !userMenuOpen; themeMenuOpen = false"
+            >
+              <Transition name="ar-nm" mode="out-in"><span :key="initial">{{ initial }}</span></Transition>
+            </button>
+            <Transition name="ar-menu">
+              <div v-if="userMenuOpen" class="ar-user-menu">
+                <div class="ar-user-head">
+                  <div class="ar-user-name-row">
+                    <p class="ar-user-name">{{ learner }}</p>
+                    <span class="ar-user-role">Learner</span>
+                  </div>
+                  <p class="ar-user-sub">On this device</p>
+                </div>
+                <div class="ar-user-items">
+                  <button v-for="item in USER_MENU" :key="item.label" type="button" class="ar-user-item" @click="fromUserMenu(item.notice)">
+                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" :d="item.d" /></svg>
+                    {{ item.label }}
+                  </button>
+                </div>
+                <div class="ar-user-items ar-user-foot">
+                  <button type="button" class="ar-user-item" @click="fromUserMenu('Switching user locks this profile and opens the profile picker in the app.')">
+                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-5a4 4 0 11-8 0 4 4 0 018 0zm6 0a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+                    Switch user
+                    <span class="ar-user-kbd">{{ combo('U', true) }}</span>
+                  </button>
+                  <button type="button" class="ar-user-item is-danger" @click="fromUserMenu('Locking your account closes this profile on this device in the app.')">
+                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+                    Lock account
+                  </button>
+                </div>
+              </div>
+            </Transition>
+          </div>
+        </div>
+      </header>
+
+      <div class="ar-body">
+        <!-- ═══ Sidebar (AppSidebar.vue) ═══ -->
+        <aside class="ar-sb">
+          <nav class="ar-sb-nav" aria-label="Main">
+            <div class="ar-sb-group">
+              <button
+                v-for="item in NAV"
+                :key="item.screen"
+                type="button"
+                class="ar-sb-item"
+                :aria-current="screen === item.screen ? 'page' : undefined"
+                :title="collapsed ? item.label : undefined"
+                @click="go(item.screen)"
+              >
+                <svg v-if="item.d" class="ar-sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" :d="item.d" /></svg>
+                <svg v-else class="ar-sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                  <circle cx="12" cy="12" r="8.25" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="0.75" fill="currentColor" />
+                </svg>
+                <span class="ar-sb-label">{{ item.label }}</span>
+              </button>
+            </div>
+
+            <div class="ar-sb-separator" />
+
+            <div class="ar-sb-group">
+              <button
+                v-if="collapsed"
+                type="button"
+                class="ar-sb-item"
+                :aria-current="screen === 'tutoring' ? 'page' : undefined"
+                title="Live Tutoring"
+                @click="go('tutoring')"
+              >
+                <svg class="ar-sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" :d="TUTORING_ICON" /></svg>
+              </button>
+              <template v-else>
+                <div class="ar-sb-section-header">
+                  <button type="button" class="ar-sb-section-title" @click="go('tutoring')">Live Tutoring</button>
+                  <button type="button" class="ar-sb-section-chevron" aria-label="Live Tutoring" :aria-expanded="sections.tutoring" @click="sections.tutoring = !sections.tutoring">
+                    <svg :class="{ 'is-closed': !sections.tutoring }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                  </button>
+                </div>
+                <Transition name="ar-sec">
+                  <div v-if="sections.tutoring" class="ar-sb-preview-list">
+                    <button v-for="session in SESSIONS" :key="session.id" type="button" class="ar-sb-preview-card" :title="session.title" @click="go('tutoring', session.id)">
+                      <span class="ar-sb-avatar">{{ session.initials }}</span>
+                      <span class="ar-sb-preview-text"><span class="ar-sb-preview-title">{{ session.title }}</span></span>
+                      <span v-if="session.status === 'active'" class="ar-sb-status" title="Active"><span class="ar-sb-live-dot" /></span>
+                      <span v-else-if="session.status === 'ended'" class="ar-sb-status is-ended" title="Ended">
+                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                      </span>
+                      <span v-else class="ar-sb-status is-ended" title="Cancelled">
+                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                      </span>
+                    </button>
+                    <button type="button" class="ar-sb-view-all" @click="go('tutoring')">
+                      View all sessions
+                      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+                    </button>
+                  </div>
+                </Transition>
+              </template>
+            </div>
+
+            <div class="ar-sb-separator" />
+
+            <div class="ar-sb-group">
+              <button
+                v-if="collapsed"
+                type="button"
+                class="ar-sb-item"
+                :aria-current="screen === 'classroom' ? 'page' : undefined"
+                title="Classrooms"
+                @click="go('classroom')"
+              >
+                <svg class="ar-sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" :d="CLASSROOMS_ICON" /></svg>
+              </button>
+              <template v-else>
+                <div class="ar-sb-section-header">
+                  <button type="button" class="ar-sb-section-title" @click="go('classroom')">Classrooms</button>
+                  <button type="button" class="ar-sb-section-chevron" aria-label="Classrooms" :aria-expanded="sections.classrooms" @click="sections.classrooms = !sections.classrooms">
+                    <svg :class="{ 'is-closed': !sections.classrooms }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                  </button>
+                </div>
+                <Transition name="ar-sec">
+                  <div v-if="sections.classrooms" class="ar-sb-preview-list">
+                    <button v-for="room in CLASSROOMS" :key="room.id" type="button" class="ar-sb-preview-card" :title="room.name" @click="go('classroom', room.id)">
+                      <span class="ar-sb-avatar is-classroom">{{ room.icon }}</span>
+                      <span class="ar-sb-preview-text">
+                        <span class="ar-sb-preview-title">{{ room.name }}</span>
+                        <span class="ar-sb-preview-meta">{{ room.members }} members</span>
+                      </span>
+                    </button>
+                    <button type="button" class="ar-sb-view-all" @click="go('classroom')">
+                      View all classrooms
+                      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+                    </button>
+                  </div>
+                </Transition>
+              </template>
+            </div>
+          </nav>
+
+          <div v-if="collapsed" class="ar-sb-graph-collapsed">
+            <button type="button" class="ar-sb-item" title="Skill Graph" @click="go('skills', 'graph')">
+              <svg class="ar-sb-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" :d="SKILLS_ICON" /></svg>
             </button>
           </div>
-          <p class="hint">Six kinds of credential. Share only what you choose — the level alone, or the full record behind it.</p>
-        </section>
-
-        <!-- GOALS -->
-        <section v-else-if="screen === 'goals'" class="scr">
-          <p class="greet">Goals</p>
-          <p class="greet-sub">Tracked against the public skill graph, not a streak counter</p>
-          <div class="card goal">
-            <span class="ring" style="--p:58"><span>58%</span></span>
-            <span><span class="goal-t">Become an Engineering Manager</span><span class="goal-m">System design at Apply · 2 mentoring attestations short of Analyze</span></span>
+          <div v-else class="ar-sb-graph">
+            <SkillGraph />
           </div>
-          <div class="card goal">
-            <span class="ring" style="--p:41"><span>41%</span></span>
-            <span><span class="goal-t">$100,000 job</span><span class="goal-m">9 skills verifiable · recruiters can check them without asking us</span></span>
-          </div>
-          <div class="card goal">
-            <span class="ring" style="--p:23"><span>23%</span></span>
-            <span><span class="goal-t">UPSC 2027</span><span class="goal-m">Polity at Apply, Modern History at Remember · mock 12 of 40</span></span>
-          </div>
-        </section>
+        </aside>
 
-        <!-- TUTORING -->
-        <section v-else-if="screen === 'tutoring'" class="scr">
-          <p class="greet">Live tutoring</p>
-          <p class="greet-sub">Video, audio and screen-share go straight between the two devices</p>
-
-          <div class="card stage">
-            <div class="tiles">
-              <div class="tile">
-                <span class="tile-av">RK</span>
-                <span class="tile-name">Ravi K <i>mentor</i></span>
-                <span class="tile-share">sharing screen</span>
-              </div>
-              <div class="tile self">
-                <span class="tile-av">P</span>
-                <span class="tile-name">You</span>
-                <span class="tile-muted" aria-hidden="true">mic off</span>
-              </div>
-            </div>
-            <div class="ctl">
-              <button type="button" class="ctl-b on" @click="say('Mic audio goes straight to Ravi’s device — the stream is peer to peer')">Mic</button>
-              <button type="button" class="ctl-b on" @click="say('Camera on · encrypted, direct connection')">Camera</button>
-              <button type="button" class="ctl-b" @click="say('Share a window or the whole screen')">Share</button>
-              <button type="button" class="ctl-b leave" @click="say('Leaves the session — nothing is recorded anywhere')">Leave</button>
-            </div>
-            <p class="hint stage-meta">
-              <span class="dot-live" aria-hidden="true" /> 24:11 · direct connection · encrypted · 38 ms
-            </p>
-          </div>
-
-          <div class="sec-h"><b>This session</b><button type="button" @click="go('skills')">Open skill</button></div>
-          <div class="card agenda">
-            <span class="ag-row"><b>Reviewing</b>systems.design.tradeoffs · at Apply, aiming for Analyze</span>
-            <span class="ag-row"><b>Evidence</b>Ravi can attest to the skill afterwards — you keep the credential</span>
-            <span class="ag-row"><b>Notes</b>Stay yours, on this device</span>
-          </div>
-
-          <div class="sec-h"><b>Upcoming</b><button type="button" @click="say('Mentors are ranked per skill by whether their learners actually progressed')">Find a mentor</button></div>
-          <button type="button" class="card slot" @click="say('Thursday 18:00 · joins directly, no lobby')">
-            <span class="live-av sm">AM</span>
-            <span><span class="goal-t">Aisha M · 6G root pass review</span><span class="goal-m">Thursday 18:00 local · 45 min · video from the booth camera</span></span>
-            <span class="slot-when">Thu</span>
-          </button>
-          <button type="button" class="card slot" @click="say('Sunday 09:30 · mock interview, one-on-one')">
-            <span class="live-av sm">DS</span>
-            <span><span class="goal-t">Dev S · Mock system design interview</span><span class="goal-m">Sunday 09:30 local · 60 min · counts toward the EM goal</span></span>
-            <span class="slot-when">Sun</span>
-          </button>
-        </section>
-
-        <!-- CLASSROOM -->
-        <section v-else class="scr">
-          <p class="greet">System Design · Cohort 4</p>
-          <p class="greet-sub">Invite-only · 24 members · you decide who’s in</p>
-
-          <div class="card chan">
-            <span class="chan-row on"><b>#</b>announcements<i class="chan-n">2</i></span>
-            <span class="chan-row"><b>#</b>questions<i class="chan-n">7</i></span>
-            <span class="chan-row"><b>#</b>assignments</span>
-            <span class="chan-row"><b>#</b>showcase</span>
-          </div>
-
-          <div class="sec-h"><b>#announcements</b><button type="button" @click="say('Members are invited by the instructor — nothing here is public')">Members</button></div>
-          <div class="card thread">
-            <div class="msg">
-              <span class="msg-av ins">MR</span>
-              <span class="msg-b">
-                <span class="msg-h">Meera R <i>instructor</i><em>09:12</em></span>
-                <span class="msg-t">Design review Friday. Bring a diagram — we assess the trade-offs you argue for, not the diagram itself.</span>
-              </span>
-            </div>
-            <div class="msg">
-              <span class="msg-av">DS</span>
-              <span class="msg-b">
-                <span class="msg-h">Dev S<em>09:31</em></span>
-                <span class="msg-t">Is the assessment offline? I’m on patchy Wi-Fi this week.</span>
-              </span>
-            </div>
-            <div class="msg">
-              <span class="msg-av ins">MR</span>
-              <span class="msg-b">
-                <span class="msg-h">Meera R <i>instructor</i><em>09:34</em></span>
-                <span class="msg-t">Entirely. It runs on your machine and syncs the result when you reconnect.</span>
-              </span>
-            </div>
-          </div>
-          <div class="composer">
-            <span class="composer-in">Message #announcements</span>
-            <button type="button" class="composer-b" @click="say('Messages pass between members\' devices, not through a server')">Send</button>
-          </div>
-
-          <div class="sec-h"><b>Open assignment</b><button type="button" @click="go('skills')">Rubric</button></div>
-          <button type="button" class="card asg" @click="say('Submissions are graded on device; the credential is signed under your own key')">
-            <span class="asg-l">
-              <span class="goal-t">Design a read-heavy feed at 10M users</span>
-              <span class="goal-m">Due Friday 23:00 local · assessed on device · earns systems.design.tradeoffs</span>
-            </span>
-            <span class="asg-r"><b>18</b><i>of 24 in</i></span>
-          </button>
-        </section>
-      </main>
-    </div>
-
-    <!-- mobile tab bar -->
-    <nav class="mtab">
-      <button
-        v-for="tab in TABS"
-        :key="tab.key"
-        type="button"
-        :class="{ on: screen === tab.key }"
-        @click="go(tab.key as Screen)"
-      >
-        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" :d="tab.d" /></svg>
-        <span>{{ tab.label }}</span>
-      </button>
-    </nav>
-
-    <!-- omni search -->
-    <div v-if="omniOpen" class="omni" @click.self="omniOpen = false">
-      <div class="omni-box">
-        <div class="omni-in">
-          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" /></svg>
-          <input
-            ref="omniInput"
-            v-model="omniQuery"
-            type="text"
-            placeholder="Search courses, skills, people…"
-            aria-label="Search"
-            @keydown.esc="omniOpen = false"
-            @keydown.enter="omniEnter"
-          >
-          <kbd>esc</kbd>
-        </div>
-        <div class="omni-list">
-          <template v-if="omniResults.length">
-            <template v-for="group in omniResults" :key="group.group">
-              <div class="g">{{ group.group }}</div>
-              <button v-for="item in group.items" :key="item.title" type="button" @click="pickOmni(item.to)">
-                <span class="t">{{ item.title }}</span><span class="k">{{ item.kind }}</span>
-              </button>
-            </template>
-          </template>
-          <div v-else class="omni-empty">No matches — everything is searched locally.</div>
-        </div>
+        <!-- ═══ Content (AppLayout.vue <main>); the screens bring their own padding ═══ -->
+        <main ref="main" class="ar-main">
+          <component :is="SCREENS[screen]" :key="`${screen}:${detail ?? ''}`" />
+        </main>
       </div>
-    </div>
 
-    <Transition name="toast">
-      <div v-if="toast" class="toast">{{ toast }}</div>
-    </Transition>
-  </div>
+      <!-- ═══ Bottom bar (AppBottomBar.vue) ═══ -->
+      <footer class="ar-bottom-bar">
+        <div class="ar-bottom-left">
+          <svg class="ar-bottom-globe" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" /></svg>
+          <span class="ar-medium">Connected · 8 connections</span>
+        </div>
+        <div class="ar-bottom-center">Courses are up to date</div>
+        <div class="ar-bottom-right">
+          Built with <span class="ar-heart">&#10084;</span> by
+          <a href="https://www.ifftu.dev" target="_blank" rel="noopener noreferrer" class="ar-bottom-link">IFFTU</a>
+        </div>
+      </footer>
+
+      <!-- ═══ Phone layout: chat button and tab bar (GlobalChatHost.vue, MobileTabBar.vue) ═══ -->
+      <button type="button" class="ar-chat-fab" aria-label="Open chat" @click="say('Chat opens as a sheet over the page in the app.')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z" /></svg>
+      </button>
+      <nav class="ar-tabs" aria-label="Tabs">
+        <button
+          v-for="tab in TABS"
+          :key="tab.screen"
+          type="button"
+          class="ar-tab"
+          :class="{ 'is-on': screen === tab.screen }"
+          :aria-current="screen === tab.screen ? 'page' : undefined"
+          @click="go(tab.screen)"
+        >
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" :stroke-width="screen === tab.screen ? 2.25 : 1.75"><path stroke-linecap="round" stroke-linejoin="round" :d="tab.d" /></svg>
+          <span>{{ tab.label }}</span>
+        </button>
+      </nav>
+
+      <!-- ═══ Omni search (OmniSearch.vue), over the whole window ═══ -->
+      <Transition name="ar-fade">
+        <div v-if="omniOpen" class="ar-omni" @click.self="closeOmni">
+          <div class="ar-omni-card" role="dialog" aria-modal="true" aria-label="Search" @keydown="onOmniKeydown">
+            <div class="ar-omni-input-row">
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+              <input
+                ref="omniInput"
+                :value="omniQuery"
+                type="text"
+                placeholder="Search skills, courses, communities, classrooms…"
+                @input="onOmniInput"
+              >
+              <kbd>esc</kbd>
+            </div>
+
+            <div v-if="!omniQuery.trim() && !omniResults.length" class="ar-omni-empty">
+              <p>Start typing to search across skills, courses, communities, and classrooms.</p>
+              <p class="ar-omni-try">Try: <span>welding</span>, <span>solar</span>, <span>bookkeeping</span></p>
+            </div>
+            <div v-else-if="!omniResults.length" class="ar-omni-empty">
+              <p>No results for “{{ omniQuery }}”</p>
+            </div>
+            <div v-else ref="omniList" class="ar-omni-list">
+              <p v-if="!omniQuery.trim()" class="ar-omni-group">Recent</p>
+              <div v-for="section in omniSections" :key="section.key" :class="{ 'ar-omni-section': section.label }">
+                <p v-if="section.label" class="ar-omni-group is-labeled">{{ section.label }}</p>
+                <button
+                  v-for="{ item, index } in section.rows"
+                  :key="item.id"
+                  type="button"
+                  class="ar-omni-row"
+                  :class="{ 'is-on': index === omniIndex }"
+                  :data-selected="index === omniIndex"
+                  @click="pickOmni(index)"
+                  @mousemove="omniIndex = index"
+                >
+                  <span class="ar-omni-icon">
+                    <svg v-if="!section.label" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <svg v-else-if="item.type === 'skill'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" /></svg>
+                    <svg v-else-if="item.type === 'classroom'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a3 3 0 015.356-1.857M17 10.5a4 4 0 10-8 0 4 4 0 008 0z" /></svg>
+                    <svg v-else fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
+                  </span>
+                  <span class="ar-omni-text">
+                    <span class="ar-omni-title">{{ item.title }}</span>
+                    <span v-if="item.subtitle" class="ar-omni-subtitle">{{ item.subtitle }}</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div class="ar-omni-foot">
+              <div class="ar-omni-hints">
+                <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+                <span><kbd>↵</kbd> select</span>
+              </div>
+              <span>{{ omniResults.length }} {{ omniResults.length === 1 ? 'result' : 'results' }}</span>
+            </div>
+          </div>
+        </div>
+      </Transition>
+
+      <Transition name="ar-toast">
+        <div v-if="toast" class="ar-toast" role="status">{{ toast }}</div>
+      </Transition>
+    </div>
+  </PreviewWindow>
 </template>
 
+<style>
+/* Unscoped: these name PreviewWindow's own boxes. The palette tokens are on
+   `.app-replica` in assets/css/main.css. The base type is the app's body:
+   Inter at 16px with a 1.6 line height. */
+.app-replica .ar-frame { container-name: ar; }
+.app-replica.pw-window { font-family: var(--font-app); font-size: 1rem; line-height: 1.6; color: var(--app-foreground); }
+</style>
+
 <style scoped>
-/* Palette tokens live in assets/css/main.css — they must not be scoped,
-   because the dark set is keyed on `.dark` on <html>. */
-.app-replica {
-  background: rgb(var(--app-background));
-  color: rgb(var(--app-foreground));
-  border: 1px solid rgb(var(--app-border));
-  font-size: 14px;
-  line-height: 1.5;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  height: clamp(520px, 74vh, 760px);
-  container-type: inline-size;
-  transition: background 250ms ease, color 250ms ease, border-color 250ms ease;
+/* Sizes are the app's own (Tailwind classes translated, scoped CSS copied). */
+button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+p { margin: 0; }
+kbd { font-family: inherit; }
+
+.ar-app {
+  display: flex; flex-direction: column; height: 100%; overflow: clip;
+  background: var(--app-background); color: var(--app-foreground);
+  -webkit-user-select: none; user-select: none;
+}
+.ar-i18 { width: 1.125rem; height: 1.125rem; }
+.ar-i17 { width: 1.05rem; height: 1.05rem; }
+.ar-medium { font-weight: 500; }
+
+/* ── Topbar ── */
+.ar-topbar {
+  display: flex; flex-shrink: 0; align-items: center; gap: 0.5rem; height: 3rem; padding: 0 0.75rem;
+  border-bottom: 1px solid var(--app-border); background: var(--app-background);
+}
+.ar-topbar-left { display: flex; flex-shrink: 0; align-items: center; }
+.ar-topbar-right { display: flex; flex-shrink: 0; align-items: center; gap: 0.5rem; }
+.ar-icon-btn {
+  display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2rem; border-radius: 0.5rem;
+  color: var(--app-muted-foreground); transition: color 120ms, background 120ms;
+}
+.ar-icon-btn:hover { color: var(--app-foreground); background: color-mix(in srgb, var(--app-muted) 50%, transparent); }
+.ar-icon-btn:disabled { opacity: 0.42; cursor: default; pointer-events: none; }
+.ar-sidebar-toggle { display: none; }
+@container ar (min-width: 768px) { .ar-sidebar-toggle { display: flex; } }
+.ar-alpha {
+  display: inline-flex; align-items: center; margin-inline-start: 0.5rem; padding: 0.0625rem 0.4375rem; border-radius: 9999px;
+  background: color-mix(in srgb, var(--app-warning) 15%, transparent); color: rgb(234 179 8);
+  font-size: 0.6875rem; font-weight: 500; line-height: 1.6; letter-spacing: 0.02em; text-transform: uppercase; cursor: default;
+}
+.dark .ar-alpha { color: rgb(253 224 71); }
+
+.ar-search-wrap { display: flex; flex: 1 1 0%; justify-content: center; min-width: 0; padding: 0 0.25rem; }
+.ar-search {
+  position: relative; display: flex; align-items: center; width: 100%; max-width: 32rem;
+  border: 1px solid transparent; border-radius: 0.5rem; background: color-mix(in srgb, var(--app-muted) 35%, transparent);
+  transition: background 200ms, border-color 200ms;
+}
+.ar-search:hover { background: color-mix(in srgb, var(--app-muted) 55%, transparent); }
+.dark .ar-search { background: color-mix(in srgb, white 5%, transparent); }
+.dark .ar-search:hover { background: color-mix(in srgb, white 8%, transparent); }
+.ar-search-icon {
+  position: absolute; inset-inline-start: 0.625rem; width: 0.875rem; height: 0.875rem; flex-shrink: 0; pointer-events: none;
+  color: color-mix(in srgb, var(--app-muted-foreground) 50%, transparent);
+}
+.ar-search-placeholder {
+  display: block; flex: 1; overflow: hidden; padding: 0.375rem 0.75rem 0.375rem 2rem; pointer-events: none;
+  color: color-mix(in srgb, var(--app-muted-foreground) 55%, transparent);
+  font-size: 1rem; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis;
+}
+.ar-search-long { display: none; }
+.ar-search-kbd {
+  position: absolute; inset-inline-end: 0.5rem; display: none; align-items: center; justify-content: center;
+  min-width: 1.25rem; height: 1.25rem; padding: 0 0.375rem; border-radius: 0.25rem; pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--app-border) 40%, transparent);
+  background: color-mix(in srgb, var(--app-muted) 50%, transparent);
+  color: color-mix(in srgb, var(--app-muted-foreground) 45%, transparent);
+  font-size: 0.625rem; font-weight: 500;
+}
+@container ar (min-width: 640px) {
+  .ar-search-placeholder { padding-inline-end: 3.5rem; font-size: 0.8125rem; }
+  .ar-search-long { display: block; }
+  .ar-search-short { display: none; }
+  .ar-search-kbd { display: flex; }
 }
 
-@media (max-width: 700px) { .app-replica { height: clamp(440px, 66vh, 560px); } }
+.ar-status { display: none; align-items: center; gap: 0.375rem; color: var(--app-muted-foreground); font-size: 0.75rem; line-height: 1rem; }
+.ar-status-dot { width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: var(--app-success); }
+.ar-chat { display: none; }
+@container ar (min-width: 768px) { .ar-status, .ar-chat { display: flex; } }
 
-button { font-family: inherit; }
-
-/* topbar */
-.tb {
-  display: flex; align-items: center; height: 3rem; padding: 0 0.75rem; gap: 0.5rem;
-  border-bottom: 1px solid rgb(var(--app-border)); background: rgb(var(--app-background)); flex-shrink: 0;
-}
-.tb-lights { display: flex; gap: 6px; margin-right: 0.35rem; }
-.tb-lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
-.tb-ico {
-  display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2rem;
-  border-radius: 0.5rem; color: rgb(var(--app-muted-foreground)); background: transparent; border: none;
-  cursor: pointer; transition: background 150ms, color 150ms;
-}
-.tb-ico:hover { background: rgb(var(--app-muted)); color: rgb(var(--app-foreground)); }
-.tb-ico:disabled { opacity: 0.35; cursor: default; }
-.tb-ico svg { width: 1.05rem; height: 1.05rem; }
-.tb-alpha {
-  margin-inline-start: 0.5rem; padding: 0.0625rem 0.4375rem; font-size: 0.6875rem; letter-spacing: 0.02em;
-  text-transform: uppercase; font-weight: 600; border-radius: 0.3rem;
-  background: rgb(var(--app-warning) / 0.16); color: rgb(var(--app-warning));
-}
-.tb-searchwrap { flex: 1 1 0%; display: flex; justify-content: center; min-width: 0; padding: 0 0.25rem; }
-.tb-search {
-  position: relative; display: flex; align-items: center; width: 100%; max-width: 32rem; cursor: text; gap: 0.5rem;
-  background: rgb(var(--app-muted) / 0.35); border: 1px solid transparent; border-radius: 0.5rem;
-  padding: 0.375rem 0.625rem; text-align: start; transition: background 200ms;
-}
-.tb-search:hover { background: rgb(var(--app-muted) / 0.6); }
-.tb-search svg { width: 0.875rem; height: 0.875rem; color: rgb(var(--app-muted-foreground) / 0.6); flex: none; }
-.tb-search span { font-size: 0.8125rem; color: rgb(var(--app-muted-foreground) / 0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tb-search kbd {
-  margin-inline-start: auto; font-family: var(--font-mono); font-size: 0.625rem; padding: 0.05rem 0.3rem;
-  border: 1px solid rgb(var(--app-border)); border-radius: 0.25rem; color: rgb(var(--app-muted-foreground));
-}
-.tb-right { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
-.tb-net {
-  display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.6875rem; font-weight: 600;
-  color: rgb(var(--app-muted-foreground)); white-space: nowrap;
-}
-.tb-net i { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: rgb(var(--app-success)); display: block; animation: pulse 2.6s ease-in-out infinite; }
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-.tb-av {
-  width: 1.6rem; height: 1.6rem; border-radius: 50%; background: rgb(var(--app-primary));
-  color: rgb(var(--app-primary-foreground)); font-size: 0.65rem; font-weight: 700;
-  display: grid; place-items: center; border: none; cursor: pointer;
+.ar-bell { position: relative; }
+.ar-bell-count {
+  position: absolute; top: 0.1rem; inset-inline-end: 0.15rem; min-width: 1rem; height: 1rem; padding: 0 0.25rem;
+  border-radius: 9999px; background: var(--app-error); color: var(--app-error-foreground);
+  font-size: 0.6rem; font-weight: 700; line-height: 1rem; text-align: center; pointer-events: none;
 }
 
-/* sidebar */
-.app-body { display: flex; flex: 1; overflow: hidden; }
-.sb {
-  width: 15rem; flex: none; border-inline-end: 1px solid rgb(var(--app-border));
-  background: rgb(var(--app-background)); display: flex; flex-direction: column; overflow: hidden;
-  transition: width 300ms cubic-bezier(0.22, 1, 0.36, 1);
+.ar-menu-anchor { position: relative; }
+.ar-avatar {
+  display: flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; overflow: hidden; border-radius: 9999px;
+  background: #6366f1; color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1rem; transition: box-shadow 120ms;
 }
-.app-replica.collapsed .sb { width: 4rem; }
-.sb-nav { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0.75rem 0.5rem; display: flex; flex-direction: column; gap: 0.125rem; }
-.sb-graph {
-  flex: none;
-  padding: 0.5rem 0.75rem 0.75rem;
-  border-top: 1px solid rgb(var(--app-border));
-}
-.sb-item {
-  display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.5rem 0.75rem; border: none;
-  border-radius: 0.625rem; background: transparent; color: rgb(var(--app-muted-foreground));
-  font-size: 0.875rem; font-weight: 500; line-height: 1; cursor: pointer; text-align: start;
-  transition: background 150ms, color 150ms;
-}
-.sb-item:hover { background: rgb(var(--app-muted)); color: rgb(var(--app-foreground)); }
-.sb-item.on { background: rgb(var(--app-muted) / 0.8); color: rgb(var(--app-foreground)); font-weight: 600; }
-.sb-item svg { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
-.sb-label { white-space: nowrap; transition: opacity 300ms, width 300ms; }
-.app-replica.collapsed .sb-label,
-.app-replica.collapsed .sb-sec,
-.app-replica.collapsed .sb-rows { opacity: 0; width: 0; height: 0; overflow: hidden; }
-.sb-sep { height: 1px; margin: 0.5rem 0.25rem; background: rgb(var(--app-border)); opacity: 0.5; }
-.sb-sec { display: flex; align-items: center; padding: 0.375rem 0.75rem 0.25rem; gap: 0.35rem; }
-.sb-sec button {
-  flex: 1; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
-  color: rgb(var(--app-muted-foreground)); opacity: 0.7; background: none; border: none; cursor: pointer; text-align: start;
-}
-.sb-sec .cv { width: 0.85rem; height: 0.85rem; color: rgb(var(--app-muted-foreground)); opacity: 0.6; transition: transform 200ms; }
-.sb-sec.closed .cv { transform: rotate(-90deg); }
-.sb-rows { padding: 0 0.25rem; display: flex; flex-direction: column; gap: 0.1rem; }
-.sb-row {
-  display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.5rem; border-radius: 0.5rem;
-  cursor: pointer; border: none; background: none; width: 100%; text-align: start;
-}
-.sb-row:hover { background: rgb(var(--app-muted)); }
-.sb-row .in {
-  width: 1.35rem; height: 1.35rem; border-radius: 0.35rem; display: grid; place-items: center; flex: none;
-  font-size: 0.6rem; font-weight: 700; background: rgb(var(--app-primary) / 0.14); color: rgb(var(--app-primary));
-}
-.sb-row .tt { font-size: 0.75rem; color: rgb(var(--app-foreground)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sb-row .mt { font-size: 0.625rem; color: rgb(var(--app-muted-foreground)); }
-.sb-live {
-  width: 0.375rem; height: 0.375rem; border-radius: 50%; background: #22c55e;
-  margin-inline-start: auto; flex: none; animation: pulse 2.2s ease-in-out infinite;
-}
+.ar-avatar:hover { box-shadow: var(--shadow-md); }
+.ar-nm-enter-active, .ar-nm-leave-active { transition: opacity 180ms ease, transform 180ms ease; }
+.ar-nm-enter-from { opacity: 0; transform: translateY(0.3em); }
+.ar-nm-leave-to { opacity: 0; transform: translateY(-0.3em); }
 
-/* main */
-.main { flex: 1; overflow-y: auto; padding: 1.35rem 1.5rem 1.75rem; }
-.scr { animation: screen-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-@keyframes screen-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.greet { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 0.2rem; }
-/* The name swaps in place: inline-block so the transform applies, and opacity and
-   transform only, so the swap composites rather than reflowing the line. */
-.greet-name { display: inline-block; }
-.nm-enter-active, .nm-leave-active { transition: opacity 180ms ease, transform 180ms ease; }
-.nm-enter-from { opacity: 0; transform: translateY(0.3em); }
-.nm-leave-to { opacity: 0; transform: translateY(-0.3em); }
+.ar-theme-menu, .ar-user-menu {
+  position: absolute; z-index: 50; inset-inline-end: 0; margin-top: 0.5rem; transform-origin: top right;
+  border: 1px solid var(--app-border); background: var(--app-card); box-shadow: var(--shadow-lg);
+}
+.ar-theme-menu { width: 9rem; border-radius: var(--radius-lg); }
+.ar-theme-menu-inner { padding: 0.25rem; }
+.ar-theme-option {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.5rem 0.75rem; border-radius: 0.375rem;
+  color: var(--app-foreground); font-size: 0.875rem; line-height: 1.25rem; transition: background-color 120ms, color 120ms;
+}
+.ar-theme-option:hover { background: var(--app-muted); }
+.ar-theme-option.is-on { background: color-mix(in srgb, var(--app-primary) 10%, transparent); color: var(--app-primary); font-weight: 500; }
+.ar-theme-option svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.ar-user-menu { width: 14rem; border-radius: var(--radius-xl); }
+.ar-user-head { padding: 0.75rem 1rem; border-bottom: 1px solid var(--app-border); }
+.ar-user-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.ar-user-name { min-width: 0; max-width: 100%; overflow: hidden; color: var(--app-foreground); font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; white-space: nowrap; text-overflow: ellipsis; }
+.ar-user-role {
+  display: inline-block; padding: 0.125rem 0.375rem; border-radius: 9999px; background: var(--app-muted);
+  color: var(--app-muted-foreground); font-size: 10px; font-weight: 500; line-height: 1; white-space: nowrap;
+}
+.ar-user-sub { margin-top: 0.125rem; overflow: hidden; color: var(--app-muted-foreground); font-size: 0.75rem; line-height: 1rem; white-space: nowrap; text-overflow: ellipsis; }
+.ar-user-items { padding: 0.25rem; }
+.ar-user-foot { border-top: 1px solid var(--app-border); }
+.ar-user-item {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.5rem 0.75rem; border-radius: var(--radius-lg);
+  color: var(--app-foreground); font-size: 0.875rem; line-height: 1.25rem; transition: background-color 120ms;
+}
+.ar-user-item:hover { background: var(--app-muted); }
+.ar-user-item svg { width: 1rem; height: 1rem; color: var(--app-muted-foreground); }
+.ar-user-item.is-danger { color: var(--app-error); }
+.ar-user-item.is-danger svg { color: inherit; }
+.ar-user-item.is-danger:hover { background: color-mix(in srgb, var(--app-error) 10%, transparent); }
+.ar-user-kbd { margin-inline-start: auto; color: var(--app-muted-foreground); font-size: 0.75rem; line-height: 1rem; }
+.ar-menu-enter-active { transition: opacity 120ms ease-out, transform 120ms ease-out; }
+.ar-menu-leave-active { transition: opacity 120ms ease-in, transform 120ms ease-in; }
+.ar-menu-enter-from, .ar-menu-leave-to { opacity: 0; transform: scale(0.95); }
+
+/* ── Body: sidebar and content. Neither is positioned, so a screen's modal
+   (position: absolute) covers the whole window, as the app's covers its own. ── */
+.ar-body { display: flex; flex: 1; min-height: 0; overflow: clip; }
+.ar-main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding-bottom: 5.5625rem; }
+@container ar (min-width: 768px) { .ar-main { padding-bottom: 0; } }
+.pw-window.is-inline .ar-main,
+.pw-window.is-inline .ar-sb-nav,
+.pw-window.is-inline .ar-sb-graph,
+.pw-window.is-inline .ar-omni-list { overflow: clip; overscroll-behavior: auto; }
+
+/* ── Sidebar ── */
+.ar-sb {
+  display: none; flex: none; flex-direction: column; width: 15rem; height: 100%; overflow: clip;
+  border-right: 1px solid var(--app-border); background: var(--app-background);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@container ar (min-width: 768px) { .ar-sb { display: flex; } }
+.is-collapsed .ar-sb { width: 4rem; }
+.ar-sb-nav { display: flex; flex: 1; flex-direction: column; gap: 0.125rem; padding: 0.75rem 0.5rem; overflow-x: hidden; overflow-y: auto; }
+.ar-sb-group { display: flex; flex-direction: column; gap: 0.0625rem; }
+.ar-sb-separator { height: 1px; margin: 0.5rem 0; background: var(--app-border); opacity: 0.5; }
+.ar-sb-item {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.5rem 0.75rem;
+  border-radius: 0.625rem; color: var(--app-muted-foreground); font-size: 0.875rem; font-weight: 500; line-height: 1;
+  transition: scale 120ms cubic-bezier(0.22, 1, 0.36, 1), color 120ms, background-color 120ms;
+}
+.ar-sb-item > * { pointer-events: none; }
+.ar-sb-item:hover { background: var(--app-muted); color: var(--app-foreground); }
+.ar-sb-item:active { scale: 0.97; }
+/* The app's shared selection indicator: a tint that settles in behind the current item. */
+.ar-sb-item::before {
+  content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none;
+  background: color-mix(in srgb, var(--app-muted) 80%, transparent); opacity: 0; scale: 0.92;
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), scale 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ar-sb-item[aria-current='page'] { color: var(--app-foreground); font-weight: 600; }
+.ar-sb-item[aria-current='page']::before { opacity: 1; scale: 1; }
+.ar-sb-icon { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+.ar-sb-label { white-space: nowrap; transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+.is-collapsed .ar-sb-label { width: 0; overflow: hidden; opacity: 0; }
+
+.ar-sb-section-header { display: flex; align-items: center; padding: 0.375rem 0.75rem 0.25rem; }
+.ar-sb-section-title {
+  flex: 1; color: var(--app-muted-foreground); opacity: 0.7;
+  font-size: 0.6875rem; font-weight: 600; line-height: 1.6; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.ar-sb-section-title:hover { opacity: 1; }
+.ar-sb-section-chevron { display: flex; align-items: center; justify-content: center; padding: 0.125rem; border-radius: 0.25rem; color: var(--app-muted-foreground); opacity: 0.5; }
+.ar-sb-section-chevron:hover { background: var(--app-muted); opacity: 0.8; }
+.ar-sb-section-chevron svg { width: 0.875rem; height: 0.875rem; transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ar-sb-section-chevron svg.is-closed { transform: rotate(-90deg); }
+.ar-sb-preview-list { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.125rem 0.375rem 0.375rem; overflow: clip; }
+.ar-sec-enter-active { transition: max-height 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ar-sec-leave-active { transition: max-height 120ms ease-in, opacity 120ms ease-in; }
+.ar-sec-enter-from, .ar-sec-leave-to { max-height: 0; opacity: 0; }
+.ar-sec-enter-to, .ar-sec-leave-from { max-height: 24rem; opacity: 1; }
+.ar-sb-preview-card {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.375rem 0.5rem; border-radius: 0.5rem;
+  transition: scale 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms;
+}
+.ar-sb-preview-card:hover { background: color-mix(in srgb, var(--app-muted) 50%, transparent); }
+.ar-sb-preview-card:active { scale: 0.97; }
+.ar-sb-avatar {
+  display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+  background: linear-gradient(135deg, var(--app-primary), var(--app-accent)); color: #fff; font-size: 0.5rem; font-weight: 700;
+}
+.ar-sb-avatar.is-classroom { border-radius: 0.375rem; background: linear-gradient(135deg, var(--app-accent), var(--app-primary)); }
+.ar-sb-preview-text { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
+.ar-sb-preview-title {
+  display: block; overflow: hidden; color: var(--app-foreground); font-size: 0.875rem; font-weight: 500; line-height: 1.3;
+  white-space: nowrap; text-overflow: ellipsis;
+}
+.ar-sb-preview-card:hover .ar-sb-preview-title { color: var(--app-primary); }
+.ar-sb-preview-meta { color: var(--app-muted-foreground); font-size: 0.6875rem; line-height: 1.2; }
+.ar-sb-status { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 1rem; height: 1rem; }
+.ar-sb-status svg { width: 0.75rem; height: 0.75rem; }
+.ar-sb-status.is-ended { color: var(--app-muted-foreground); opacity: 0.4; }
+.ar-sb-live-dot { position: relative; width: 0.375rem; height: 0.375rem; border-radius: 50%; background: #22c55e; }
+.ar-sb-live-dot::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: ar-ping 650ms cubic-bezier(0, 0, 0.2, 1) both; }
+@keyframes ar-ping { 75%, 100% { transform: scale(2.5); opacity: 0; } }
+.ar-sb-view-all {
+  display: flex; align-items: center; gap: 0.25rem; margin-top: 0.125rem; padding: 0.25rem 0.5rem;
+  color: var(--app-primary); opacity: 0.7; font-size: 0.75rem; font-weight: 500; line-height: 1rem;
+  transition: gap 120ms, opacity 120ms;
+}
+.ar-sb-view-all:hover { gap: 0.4rem; opacity: 1; }
+.ar-sb-view-all svg { width: 0.75rem; height: 0.75rem; }
+.ar-sb-graph { flex: none; max-height: min(27rem, 60%); padding: 0.5rem; overflow-x: hidden; overflow-y: auto; border-top: 1px solid var(--app-border); }
+.ar-sb-graph-collapsed { padding: 0.25rem 0.5rem; overflow: clip; border-top: 1px solid var(--app-border); }
+
+/* ── Bottom bar ── */
+.ar-bottom-bar {
+  display: none; flex-shrink: 0; align-items: center; justify-content: flex-start; gap: 1rem; height: 1.75rem; padding: 0 0.5rem;
+  border-top: 1px solid var(--app-border); background: color-mix(in srgb, var(--app-muted) 78%, var(--app-background));
+  color: var(--app-muted-foreground); font-size: 0.75rem; line-height: 1rem;
+}
+@container ar (min-width: 768px) { .ar-bottom-bar { display: flex; } }
+.ar-bottom-left { display: flex; align-items: center; gap: 0.5rem; min-width: 0; color: var(--app-foreground); }
+.ar-bottom-globe { width: 0.875rem; height: 0.875rem; color: var(--app-success); }
+.ar-bottom-center { min-width: 0; max-width: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ar-bottom-right { flex-shrink: 0; margin-inline-start: auto; white-space: nowrap; }
+.ar-heart { color: #e11d48; font-size: 0.8em; }
+.ar-bottom-link { color: var(--app-primary); font-weight: 500; text-decoration: none; transition: opacity 120ms; }
+.ar-bottom-link:hover { opacity: 0.8; text-decoration: underline; }
+
+/* ── Phone: tab bar and chat button ── */
+.ar-tabs { display: flex; flex-shrink: 0; align-items: stretch; border-top: 1px solid var(--app-border); background: var(--app-card); }
+.ar-tab {
+  position: relative; isolation: isolate; display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.125rem; padding: 0.5rem 0 0.25rem; color: var(--app-muted-foreground);
+  transition: scale 120ms cubic-bezier(0.22, 1, 0.36, 1), color 120ms;
+}
+.ar-tab:active { scale: 0.97; }
+.ar-tab.is-on { color: var(--app-primary); }
+.ar-tab svg { width: 1.25rem; height: 1.25rem; }
+.ar-tab span { font-size: 0.6rem; font-weight: 500; line-height: 1.25; }
+.ar-tab::before {
+  content: ''; position: absolute; z-index: -1; inset: 0.25rem auto auto 50%; width: 3.5rem; height: 1.75rem; translate: -50% 0;
+  border-radius: 9999px; background: color-mix(in srgb, var(--app-primary) 12%, transparent); opacity: 0; scale: 0.92;
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), scale 200ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none;
+}
+.ar-tab.is-on::before { opacity: 1; scale: 1; }
+.ar-chat-fab {
+  position: absolute; z-index: 40; inset-inline-end: 1rem; bottom: 4.25rem; display: grid; place-items: center;
+  width: 3rem; height: 3rem; border-radius: 9999px; background: var(--app-primary); color: var(--app-primary-foreground); box-shadow: var(--shadow-lg);
+}
+.ar-chat-fab svg { width: 1.25rem; height: 1.25rem; }
+@container ar (min-width: 768px) { .ar-tabs, .ar-chat-fab { display: none; } }
+
+/* ── Omni search ── */
+.ar-omni {
+  position: absolute; z-index: 60; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 0 1rem;
+  background: rgb(0 0 0 / 0.4); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+.ar-omni::before { content: ''; flex: none; height: 6%; }
+@container ar (min-width: 640px) { .ar-omni::before { height: 15%; } }
+.ar-omni-card {
+  display: flex; flex-direction: column; width: 100%; max-width: 40rem; max-height: 75%; overflow: hidden;
+  border: 1px solid var(--app-border); border-radius: var(--radius-lg); background: var(--app-card); box-shadow: var(--shadow-lg);
+  -webkit-user-select: text; user-select: text;
+}
+.ar-omni-input-row { display: flex; flex: none; align-items: center; gap: 0.75rem; height: 3rem; padding: 0 1rem; border-bottom: 1px solid var(--app-border); }
+.ar-omni-input-row > svg { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--app-muted-foreground); }
+.ar-omni-input-row input {
+  flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: var(--app-foreground);
+  font: inherit; font-size: 0.875rem; line-height: 1.25rem;
+}
+.ar-omni-input-row input:focus-visible { outline: 2px solid var(--app-ring); outline-offset: 3px; }
+.ar-omni-input-row input::placeholder { color: var(--app-muted-foreground); }
+.ar-omni-input-row kbd, .ar-omni-hints kbd {
+  display: inline-flex; align-items: center; border: 1px solid var(--app-border); border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--app-muted) 50%, transparent); color: var(--app-muted-foreground); font-family: var(--font-app-mono);
+}
+.ar-omni-input-row kbd { display: none; gap: 0.125rem; height: 1.25rem; padding: 0 0.375rem; font-size: 10px; }
+@container ar (min-width: 640px) { .ar-omni-input-row kbd { display: inline-flex; } }
+.ar-omni-empty { padding: 2rem 1rem; text-align: center; }
+.ar-omni-empty p { color: var(--app-muted-foreground); font-size: 0.875rem; line-height: 1.25rem; }
+.ar-omni-empty .ar-omni-try { margin-top: 0.5rem; color: color-mix(in srgb, var(--app-muted-foreground) 70%, transparent); font-size: 0.75rem; line-height: 1rem; }
+.ar-omni-try span { font-family: var(--font-app-mono); }
+.ar-omni-list { flex: 1 1 auto; min-height: 0; padding: 0.5rem 0; overflow-y: auto; }
+.ar-omni-section { margin-bottom: 0.25rem; }
+.ar-omni-group {
+  padding: 0.25rem 1rem 0.5rem; color: var(--app-muted-foreground);
+  font-size: 10px; font-weight: 600; line-height: 1.6; letter-spacing: 0.05em; text-transform: uppercase;
+}
+.ar-omni-group.is-labeled { padding: 0.5rem 1rem 0.25rem; }
+.ar-omni-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.5rem 1rem; color: var(--app-foreground); transition: scale 120ms, background-color 120ms; }
+.ar-omni-row > * { pointer-events: none; }
+.ar-omni-row:hover { background: color-mix(in srgb, var(--app-muted) 40%, transparent); }
+.ar-omni-row.is-on { background: color-mix(in srgb, var(--app-primary) 10%, transparent); }
+.ar-omni-icon { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--app-muted-foreground); }
+.ar-omni-icon svg { display: block; width: 100%; height: 100%; }
+.ar-omni-text { flex: 1; min-width: 0; }
+.ar-omni-title, .ar-omni-subtitle { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ar-omni-title { font-size: 0.875rem; line-height: 1.25rem; }
+.ar-omni-subtitle { color: var(--app-muted-foreground); font-size: 0.75rem; line-height: 1rem; }
+.ar-omni-foot {
+  display: flex; flex: none; align-items: center; justify-content: space-between; height: 2.25rem; padding: 0 1rem;
+  border-top: 1px solid var(--app-border); color: var(--app-muted-foreground); font-size: 11px;
+}
+.ar-omni-hints { display: flex; align-items: center; gap: 0.75rem; }
+.ar-omni-hints span { display: flex; align-items: center; gap: 0.25rem; }
+.ar-omni-hints kbd { height: 1rem; padding: 0 0.25rem; font-size: 10px; }
+.ar-fade-enter-active { transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ar-fade-leave-active { transition: opacity 120ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
+.ar-fade-enter-from, .ar-fade-leave-to { opacity: 0; }
+.ar-fade-enter-active .ar-omni-card { transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), translate 200ms cubic-bezier(0.22, 1, 0.36, 1), scale 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ar-fade-enter-from .ar-omni-card { opacity: 0; translate: 0 -6px; scale: 0.98; }
+
+/* ── Notice: the app's floating tooltip look, since it has no toast ── */
+.ar-toast {
+  position: absolute; z-index: 70; left: 50%; bottom: 2.75rem; max-width: min(24rem, calc(100% - 2rem)); translate: -50% 0;
+  padding: 0.5rem 0.75rem; border: 1px solid var(--app-border); border-radius: 0.5rem; background: var(--app-card);
+  color: var(--app-foreground); box-shadow: 0 8px 24px #0003; font-size: 0.75rem; line-height: 1.5; text-align: center;
+}
+@container ar (max-width: 767px) { .ar-toast { bottom: 8rem; } }
+.ar-toast-enter-active, .ar-toast-leave-active { transition: opacity 200ms ease, transform 200ms ease; }
+.ar-toast-enter-from, .ar-toast-leave-to { opacity: 0; transform: translateY(8px); }
+
 @media (prefers-reduced-motion: reduce) {
-  .nm-enter-active, .nm-leave-active { transition: none; }
-  .nm-enter-from, .nm-leave-to { transform: none; }
-}
-.greet-sub { font-size: 0.8125rem; color: rgb(var(--app-muted-foreground)); margin: 0 0 1.1rem; }
-.hint { font-size: 0.6875rem; color: rgb(var(--app-muted-foreground)); margin: 0.55rem 0 0; }
-
-.card {
-  background: rgb(var(--app-card)); border: 1px solid rgb(var(--app-border)); border-radius: 0.75rem;
-  padding: 0.9rem 1rem; margin-bottom: 0.55rem; display: block; width: 100%; text-align: start;
-}
-.resume { display: flex; align-items: center; gap: 0.9rem; cursor: pointer; transition: border-color 150ms, box-shadow 150ms; }
-.resume:hover { border-color: rgb(var(--app-primary) / 0.45); box-shadow: 0 6px 18px -8px rgb(var(--app-primary) / 0.55); }
-.resume-body { flex: 1; min-width: 0; display: block; }
-.play {
-  width: 2.6rem; height: 2.6rem; border-radius: 0.6rem; flex: none; display: grid; place-items: center;
-  background: rgb(var(--app-primary)); color: rgb(var(--app-primary-foreground)); font-size: 0.85rem;
-}
-.kicker { display: block; font-size: 0.625rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(var(--app-primary)); }
-.ttl { display: block; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; color: rgb(var(--app-foreground)); }
-.meta { display: block; font-size: 0.6875rem; color: rgb(var(--app-muted-foreground)); }
-.prog { display: block; height: 0.3rem; border-radius: 99px; background: rgb(var(--app-muted)); overflow: hidden; margin-top: 0.5rem; }
-.prog i { display: block; height: 100%; border-radius: 99px; background: rgb(var(--app-primary)); transition: width 800ms cubic-bezier(0.22, 1, 0.36, 1); }
-
-.sec-h { display: flex; align-items: center; justify-content: space-between; margin: 1.3rem 0 0.6rem; }
-.sec-h b { font-size: 0.875rem; font-weight: 600; }
-/* The replica copies the app's type scale, so these read at 18px tall — under the
-   24px touch minimum. The hit area is extended with a pseudo-element instead of
-   padding, so the button grows for a thumb without the mock's layout shifting
-   away from the interface it is imitating. */
-.sec-h button {
-  font-size: 0.75rem; color: rgb(var(--app-primary)); background: none; border: none; cursor: pointer;
-  position: relative;
-}
-.sec-h button::after { content: ""; position: absolute; inset: -6px -4px; }
-
-.goal { display: flex; align-items: center; gap: 0.8rem; }
-.goal-t { display: block; font-size: 0.8375rem; font-weight: 600; }
-.goal-m { display: block; font-size: 0.6875rem; color: rgb(var(--app-muted-foreground)); }
-.ring {
-  width: 2.8rem; height: 2.8rem; flex: none; border-radius: 50%; display: grid; place-items: center;
-  font-size: 0.65rem; font-weight: 700;
-  background: conic-gradient(rgb(var(--app-primary)) calc(var(--p) * 1%), rgb(var(--app-muted)) 0);
-}
-.ring span { width: 2.05rem; height: 2.05rem; border-radius: 50%; background: rgb(var(--app-card)); display: grid; place-items: center; }
-
-.graph { display: flex; gap: 0.35rem; flex-wrap: wrap; }
-.node {
-  font-size: 0.65rem; padding: 0.22rem 0.55rem; border-radius: 999px; border: 1px solid rgb(var(--app-border));
-  color: rgb(var(--app-muted-foreground)); cursor: pointer; background: none;
-  transition: background 150ms, color 150ms, border-color 150ms;
-}
-.node:hover { border-color: rgb(var(--app-primary) / 0.5); color: rgb(var(--app-foreground)); }
-.node.lv3 { background: rgb(var(--app-primary) / 0.16); color: rgb(var(--app-primary)); border-color: transparent; font-weight: 600; }
-.node.lv2 { background: rgb(var(--app-primary) / 0.08); }
-
-.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem; }
-.ccard {
-  border: 1px solid rgb(var(--app-border)); border-radius: 0.7rem; overflow: hidden;
-  background: rgb(var(--app-card)); transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms;
-}
-.ccard:hover { transform: translateY(-2px); box-shadow: 0 8px 20px -10px rgb(0 0 0 / 0.35); }
-.thumb { height: 62px; background: linear-gradient(135deg, rgb(var(--app-primary) / 0.3), rgb(var(--app-seal-b) / 0.26)); }
-.ccard:nth-child(2) .thumb { background: linear-gradient(135deg, rgb(var(--app-seal-b) / 0.28), rgb(var(--app-primary) / 0.22)); }
-.ccard:nth-child(3) .thumb { background: linear-gradient(135deg, rgb(var(--app-warning) / 0.3), rgb(34 197 94 / 0.2)); }
-.cb { padding: 0.55rem 0.65rem 0.7rem; }
-.ct { font-size: 0.78rem; font-weight: 600; line-height: 1.3; }
-.cm { font-size: 0.625rem; color: rgb(var(--app-muted-foreground)); margin-top: 0.15rem; }
-
-/* credentials */
-.cred {
-  display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 0.75rem;
-  border: 1px solid rgb(var(--app-border)); border-radius: 0.7rem; background: rgb(var(--app-card)); margin-bottom: 0.55rem;
-}
-.seal {
-  width: 2.1rem; height: 2.1rem; border-radius: 0.5rem; flex: none; display: grid; place-items: center; font-size: 0.85rem;
-  background: linear-gradient(135deg, rgb(var(--app-primary)), rgb(var(--app-seal-b))); color: #fff;
-}
-.cred-body { min-width: 0; }
-.cred-body .t { display: block; font-size: 0.8375rem; font-weight: 600; }
-.cred-body .m { display: block; font-size: 0.625rem; color: rgb(var(--app-muted-foreground)); font-family: var(--font-mono); letter-spacing: 0.03em; }
-.kind {
-  font-size: 0.5625rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;
-  padding: 0.1rem 0.35rem; border-radius: 0.25rem;
-  background: rgb(var(--app-primary) / 0.12); color: rgb(var(--app-primary));
-}
-.vf {
-  margin-inline-start: auto; font-size: 0.6875rem; font-weight: 600; padding: 0.32rem 0.65rem; border-radius: 0.4rem;
-  border: 1px solid rgb(var(--app-border)); background: transparent; color: rgb(var(--app-foreground));
-  cursor: pointer; white-space: nowrap;
-}
-.vf:hover { background: rgb(var(--app-muted)); }
-.vf.ok { background: rgb(34 197 94 / 0.16); color: rgb(var(--app-verified)); border-color: transparent; }
-
-/* opinions */
-.op { border: 1px solid rgb(var(--app-border)); border-radius: 0.7rem; background: rgb(var(--app-card)); padding: 0.8rem 0.9rem; margin-bottom: 0.6rem; }
-.op-h { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.45rem; }
-.op-h .av {
-  width: 1.6rem; height: 1.6rem; border-radius: 50%; background: rgb(var(--app-seal-b) / 0.34);
-  display: grid; place-items: center; font-size: 0.625rem; font-weight: 700;
-}
-.op-h .nm { font-size: 0.78rem; font-weight: 600; }
-.op-h .cr {
-  font-size: 0.5625rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700;
-  color: rgb(var(--app-verified)); background: rgb(34 197 94 / 0.15); padding: 0.08rem 0.3rem; border-radius: 0.25rem;
-}
-.op p { margin: 0; font-size: 0.8375rem; line-height: 1.5; }
-.op-bar { display: flex; height: 0.3rem; border-radius: 99px; overflow: hidden; margin-top: 0.6rem; }
-.op-bar i { display: block; height: 100%; }
-.op-meta { display: flex; justify-content: space-between; font-size: 0.625rem; color: rgb(var(--app-muted-foreground)); margin-top: 0.28rem; }
-
-/* governance */
-.gov-t { font-size: 0.9rem; font-weight: 600; }
-.gov-stage { display: flex; align-items: center; gap: 0.4rem; margin: 0.65rem 0 0.8rem; flex-wrap: wrap; }
-.gov-stage span {
-  flex: 1 1 20%; text-align: center; font-size: 0.5625rem; text-transform: uppercase; letter-spacing: 0.08em;
-  font-weight: 700; padding: 0.3rem 0; border-radius: 0.35rem;
-  background: rgb(var(--app-muted)); color: rgb(var(--app-muted-foreground));
-}
-.gov-stage span.on { background: rgb(var(--app-governance) / 0.18); color: rgb(var(--app-gov-text)); }
-.gov-vote { display: flex; gap: 0.4rem; margin-top: 0.75rem; flex-wrap: wrap; }
-.gov-vote button {
-  flex: 1 1 30%; font-size: 0.78rem; font-weight: 600; padding: 0.45rem; border-radius: 0.45rem;
-  border: 1px solid rgb(var(--app-border)); background: transparent; color: rgb(var(--app-foreground)); cursor: pointer;
-}
-.gov-vote button:hover { background: rgb(var(--app-muted)); }
-.gov-vote button.cast { background: rgb(var(--app-primary)); color: rgb(var(--app-primary-foreground)); border-color: transparent; }
-
-/* tutoring + classroom */
-.live { display: flex; align-items: center; gap: 0.85rem; }
-.live-av {
-  width: 3rem; height: 3rem; border-radius: 0.6rem; background: rgb(var(--app-primary) / 0.16);
-  display: grid; place-items: center; font-weight: 700; color: rgb(var(--app-primary)); flex: none;
-}
-.chan { padding: 0.5rem; }
-.chan-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.5rem; border-radius: 0.5rem; font-size: 0.75rem; }
-.chan-row b { font-family: var(--font-mono); color: rgb(var(--app-muted-foreground)); }
-.chan-row.on { background: rgb(var(--app-primary) / 0.1); }
-.chan-row.on b { color: rgb(var(--app-primary)); }
-.chan-row { position: relative; }
-.chan-n {
-  margin-inline-start: auto; font-style: normal; font-size: 0.625rem; font-weight: 700;
-  min-width: 1.05rem; padding: 0 0.25rem; border-radius: 999px; text-align: center;
-  background: rgb(var(--app-primary)); color: rgb(var(--app-primary-foreground));
-}
-
-/* live session — two tiles, controls, connection line. Faces are initials on a
-   tinted block rather than stock photography: this is a replica of a UI, and a
-   fake person's face would be the one dishonest pixel in it. */
-.stage { padding: 0.6rem; }
-.tiles { display: grid; grid-template-columns: 1.6fr 1fr; gap: 0.4rem; }
-.tile {
-  position: relative; border-radius: 0.55rem; min-height: 6.5rem; padding: 0.5rem;
-  display: flex; flex-direction: column; justify-content: flex-end; gap: 0.3rem; overflow: hidden;
-  background: linear-gradient(150deg, rgb(var(--app-primary) / 0.22), rgb(var(--app-seal-b) / 0.16));
-}
-.tile.self { background: linear-gradient(150deg, rgb(var(--app-muted-foreground) / 0.22), rgb(var(--app-primary) / 0.1)); }
-.tile-av {
-  position: absolute; inset-block-start: 0.5rem; inset-inline-start: 0.5rem;
-  width: 1.75rem; height: 1.75rem; border-radius: 0.45rem; display: grid; place-items: center;
-  font-size: 0.7rem; font-weight: 700; background: rgb(var(--app-card) / 0.85); color: rgb(var(--app-primary));
-}
-.tile-name { font-size: 0.7rem; font-weight: 600; display: flex; align-items: center; gap: 0.3rem; }
-.tile-name i { font-style: normal; font-size: 0.6rem; font-weight: 600; color: rgb(var(--app-muted-foreground)); }
-.tile-share, .tile-muted {
-  align-self: flex-start; font-size: 0.6rem; font-weight: 600; padding: 0.1rem 0.35rem;
-  border-radius: 999px; background: rgb(var(--app-card) / 0.8); color: rgb(var(--app-muted-foreground));
-}
-.tile-share { color: rgb(var(--app-primary)); }
-
-.ctl { display: flex; gap: 0.35rem; margin-top: 0.5rem; flex-wrap: wrap; }
-.ctl-b {
-  flex: 1 1 auto; font-size: 0.7rem; font-weight: 600; padding: 0.4rem 0.5rem; border-radius: 0.45rem;
-  border: 1px solid rgb(var(--app-border)); background: transparent;
-  color: rgb(var(--app-muted-foreground)); cursor: pointer;
-}
-.ctl-b:hover { background: rgb(var(--app-muted)); }
-.ctl-b.on { background: rgb(var(--app-primary) / 0.12); border-color: transparent; color: rgb(var(--app-primary)); }
-.ctl-b.leave { color: rgb(var(--app-no)); }
-.stage-meta { display: flex; align-items: center; gap: 0.4rem; }
-.dot-live { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: rgb(var(--app-no)); flex: none; }
-
-.agenda { display: grid; gap: 0.4rem; }
-.ag-row { display: flex; gap: 0.5rem; font-size: 0.7rem; color: rgb(var(--app-muted-foreground)); }
-.ag-row b {
-  flex: none; min-width: 4.25rem; font-size: 0.625rem; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.06em; color: rgb(var(--app-foreground)); padding-top: 0.05rem;
-}
-
-.slot { display: flex; align-items: center; gap: 0.7rem; cursor: pointer; }
-.slot:hover { border-color: rgb(var(--app-primary) / 0.4); }
-.live-av.sm { width: 2.25rem; height: 2.25rem; font-size: 0.75rem; border-radius: 0.5rem; }
-.slot-when {
-  margin-inline-start: auto; flex: none; font-size: 0.65rem; font-weight: 700;
-  color: rgb(var(--app-muted-foreground));
-}
-
-/* classroom thread */
-.thread { display: grid; gap: 0.7rem; }
-.msg { display: flex; gap: 0.55rem; }
-.msg-av {
-  flex: none; width: 1.75rem; height: 1.75rem; border-radius: 0.45rem; display: grid; place-items: center;
-  font-size: 0.65rem; font-weight: 700;
-  background: rgb(var(--app-muted-foreground) / 0.16); color: rgb(var(--app-muted-foreground));
-}
-.msg-av.ins { background: rgb(var(--app-primary) / 0.16); color: rgb(var(--app-primary)); }
-.msg-b { min-width: 0; }
-.msg-h { display: flex; align-items: baseline; gap: 0.35rem; font-size: 0.72rem; font-weight: 600; flex-wrap: wrap; }
-.msg-h i { font-style: normal; font-size: 0.575rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: rgb(var(--app-primary)); }
-.msg-h em { font-style: normal; font-size: 0.6rem; font-weight: 500; color: rgb(var(--app-muted-foreground)); }
-.msg-t { display: block; font-size: 0.72rem; line-height: 1.45; color: rgb(var(--app-muted-foreground)); margin-top: 0.1rem; }
-
-.composer { display: flex; gap: 0.4rem; align-items: center; }
-.composer-in {
-  flex: 1; min-width: 0; font-size: 0.72rem; padding: 0.5rem 0.7rem; border-radius: 999px;
-  border: 1px solid rgb(var(--app-border)); background: rgb(var(--app-card));
-  color: rgb(var(--app-muted-foreground)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.composer-b {
-  flex: none; font-size: 0.7rem; font-weight: 700; padding: 0.5rem 0.85rem; border-radius: 999px;
-  border: none; background: rgb(var(--app-primary)); color: rgb(var(--app-primary-foreground)); cursor: pointer;
-}
-
-.asg { display: flex; align-items: center; gap: 0.7rem; cursor: pointer; }
-.asg:hover { border-color: rgb(var(--app-primary) / 0.4); }
-/* Grows, so the count column ends up against the right edge instead of floating
-   mid-card with dead space beside it. */
-.asg-l { flex: 1; min-width: 0; }
-.asg-r {
-  flex: none; text-align: center; padding-inline-start: 0.6rem;
-  border-inline-start: 1px solid rgb(var(--app-border));
-}
-.asg-r b { display: block; font-size: 1rem; font-weight: 700; line-height: 1; }
-.asg-r i { font-style: normal; font-size: 0.575rem; color: rgb(var(--app-muted-foreground)); }
-
-/* mobile tab bar */
-.mtab { display: none; border-top: 1px solid rgb(var(--app-border)); background: rgb(var(--app-card)); flex-shrink: 0; }
-.mtab button {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.125rem;
-  padding: 0.5rem 0.25rem 0.3rem; background: none; border: none; cursor: pointer;
-  color: rgb(var(--app-muted-foreground)); transition: color 150ms;
-}
-.mtab button svg { width: 1.25rem; height: 1.25rem; stroke-width: 1.75; }
-.mtab button span { font-size: 0.6rem; font-weight: 500; line-height: 1.15; }
-.mtab button.on { color: rgb(var(--app-primary)); }
-.mtab button.on svg { stroke-width: 2.25; }
-
-/* omni search */
-.omni {
-  position: absolute; inset: 0; z-index: 20; display: flex; padding-top: 4rem; justify-content: center;
-  background: rgb(0 0 0 / 0.42); backdrop-filter: blur(2px);
-}
-.omni-box {
-  width: min(460px, 88%); height: max-content; max-height: 78%;
-  background: rgb(var(--app-card)); border: 1px solid rgb(var(--app-border));
-  border-radius: 0.75rem; box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.6); overflow: hidden;
-  animation: omni-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes omni-in { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }
-.omni-in { display: flex; align-items: center; gap: 0.55rem; padding: 0.75rem 0.9rem; border-bottom: 1px solid rgb(var(--app-border)); }
-.omni-in svg { width: 0.95rem; height: 0.95rem; color: rgb(var(--app-muted-foreground)); flex: none; }
-.omni-in input { flex: 1; border: none; outline: none; background: none; font-family: inherit; font-size: 0.875rem; color: rgb(var(--app-foreground)); }
-.omni-in kbd { font-family: var(--font-mono); font-size: 0.625rem; color: rgb(var(--app-muted-foreground)); }
-.omni-list { max-height: 260px; overflow-y: auto; padding: 0.35rem; }
-.omni-list button {
-  display: flex; align-items: center; gap: 0.55rem; width: 100%; padding: 0.48rem 0.6rem; border: none;
-  background: none; border-radius: 0.45rem; cursor: pointer; text-align: start; color: rgb(var(--app-foreground));
-}
-.omni-list button:hover { background: rgb(var(--app-muted)); }
-.omni-list .g { font-size: 0.5625rem; text-transform: uppercase; letter-spacing: 0.1em; color: rgb(var(--app-muted-foreground)); padding: 0.45rem 0.6rem 0.2rem; font-weight: 700; }
-.omni-list .t { font-size: 0.8375rem; }
-.omni-list .k { margin-inline-start: auto; font-family: var(--font-mono); font-size: 0.625rem; color: rgb(var(--app-muted-foreground)); }
-.omni-empty { padding: 1rem 0.9rem; font-size: 0.8375rem; color: rgb(var(--app-muted-foreground)); }
-
-/* toast */
-.toast {
-  position: absolute; bottom: 1rem; left: 50%; transform: translateX(-50%); z-index: 30;
-  background: rgb(var(--app-foreground)); color: rgb(var(--app-background));
-  font-size: 0.78rem; font-weight: 600; padding: 0.45rem 0.85rem; border-radius: 0.5rem; pointer-events: none;
-}
-.toast-enter-active, .toast-leave-active { transition: opacity 220ms ease, transform 220ms ease; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(-50%) translateY(12px); }
-
-/* The window responds to its own width, not the viewport, so it lays out
-   correctly at any embed size — mirroring the app hiding its sidebar below md. */
-@container (max-width: 700px) {
-  .sb { display: none; }
-  .mtab { display: flex; }
-  .tb { padding: 0 0.5rem; gap: 0.35rem; }
-  .tb-lights { display: none; }
-  .tb-ico { display: none; }
-  .tb-search kbd { display: none; }
-  .tb-net { font-size: 0; gap: 0; }
-  .tb-net i { width: 0.45rem; height: 0.45rem; }
-  .main { padding: 1rem 1rem 1.15rem; }
-  .greet { font-size: 1.15rem; }
-  .omni { padding-top: 3.2rem; }
-}
-@container (max-width: 460px) {
-  .tb-alpha { display: none; }
-  .tb-search span { font-size: 0.75rem; }
-  .main { padding: 0.85rem 0.85rem 1rem; }
-  .grid3 { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-  .thumb { height: 48px; }
-  .sec-h { margin: 1rem 0 0.5rem; }
-  .cred { flex-wrap: wrap; gap: 0.55rem; padding: 0.55rem 0.6rem; }
-  .mtab button span { font-size: 0.55rem; }
+  .ar-nm-enter-active, .ar-nm-leave-active, .ar-menu-enter-active, .ar-menu-leave-active,
+  .ar-sec-enter-active, .ar-sec-leave-active, .ar-toast-enter-active, .ar-toast-leave-active { transition: none; }
+  .ar-nm-enter-from, .ar-nm-leave-to, .ar-menu-enter-from, .ar-menu-leave-to, .ar-toast-enter-from, .ar-toast-leave-to { transform: none; }
+  .ar-sb-live-dot::before { animation: none; }
 }
 </style>

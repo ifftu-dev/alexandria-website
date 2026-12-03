@@ -67,14 +67,15 @@ const COMMANDS: Command[] = [
   { name: 'Join the waiting list', hint: 'waiting list', run: () => { close(); waitlist.open() } },
   { name: 'Read the evidence', hint: '/why-recognition', run: () => go('/why-recognition') },
   { name: 'See how it actually works', hint: '/technology', run: () => go('/technology') },
-  { name: 'Hire on verified skill', hint: '/employers', run: () => go('/employers') },
-  { name: 'Run it at my institution', hint: '/institutions', run: () => go('/institutions') },
+  { name: 'Alexandria Cloud', hint: '/cloud', keywords: 'organizations console hiring programs', run: () => go('/cloud') },
+  { name: 'Hire on verified skill', hint: '/cloud · hiring', keywords: 'employers recruiters', run: () => go('/cloud#hiring') },
+  { name: 'Run a learning program', hint: '/cloud · programs', keywords: 'institutions universities', run: () => go('/cloud#learning-programs') },
+  { name: 'Run a public program', hint: '/cloud · public', keywords: 'partners governments NGOs', run: () => go('/cloud#public-programs') },
   { name: 'Verify a credential', hint: '/verify', run: () => go('/verify') },
-  // Learners and pilots have Nav- goals and were missing while every other
-  // audience page was here, which was an oversight rather than a decision.
+  // Learners and the pilot have Nav- goals and destinations of their own, so
+  // they are here like every other place the nav and footer lead.
   { name: 'Learn for free', hint: '/learners', run: () => go('/learners') },
-  { name: 'Run a pilot', hint: '/pilots', run: () => go('/pilots') },
-  { name: 'Partners', hint: '/partners', keywords: 'public programs governments NGOs', run: () => go('/partners') },
+  { name: 'Run a pilot', hint: '/cloud · pilot', run: () => go('/cloud#pilot') },
   { name: 'Trust', hint: '/trust', keywords: 'security compliance audit', run: () => go('/trust') },
   { name: 'Privacy policy', hint: '/privacy', keywords: 'data analytics cookies', run: () => go('/privacy') },
   { name: 'Read the source', hint: 'github', run: () => { close(); window.open(GITHUB, '_blank', 'noopener') } },
@@ -236,6 +237,10 @@ function onKeydown(event: KeyboardEvent) {
   // The app replica has its own `/` search, and inside its window that one wins —
   // it is the joke this palette's footer makes.
   if (el instanceof HTMLElement && el.closest('.app-replica')) return
+
+  // Another dialog holds the page, such as the console preview's full view.
+  // The palette would open underneath it, out of sight, and take the focus.
+  if (document.querySelector('[aria-modal="true"]')) return
 
   event.preventDefault()
   openPalette()
