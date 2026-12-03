@@ -53,11 +53,12 @@ SEEDS = [(0.22, 0.28, 0.78), (0.78, 0.22, 0.66), (0.68, 0.82, 0.60),
          (0.30, 0.74, 0.54), (0.52, 0.46, 0.62)]
 
 INDIGO = ['79,70,229', '99,102,241', '34,211,238', '129,140,248', '79,70,229']
-GREEN = ['14,159,110', '34,211,238', '16,185,129', '45,212,191', '59,130,246']
-BLUE = ['37,99,235', '129,140,248', '96,165,250', '34,211,238', '79,70,229']
-WARM = ['251,191,36', '244,114,182', '79,70,229', '34,211,238', '16,185,129']
+# The blobs pages/cloud.vue passes to its own MeshGradient.
+CLOUD = ['79,70,229', '129,140,248', '34,211,238', '45,212,191', '99,102,241']
 
-# (route stem, blob palette, eyebrow, title, subtitle)
+# (route stem, blob palette, eyebrow, title, subtitle[, footer tag])
+# The footer tag defaults to the app's; Alexandria Cloud is proprietary, so it
+# carries its own rather than claiming to be open source.
 # Titles are the pages' own h1s, trimmed only where 72px over 18ch would not fit.
 CARDS = [
     # Mirrors the hero h1 and lede on the home page. The old headline here read
@@ -76,21 +77,13 @@ CARDS = [
     ('learners', INDIGO, 'For learners',
      'Learn free. Keep the proof.',
      'Study offline, earn credentials signed under your own key, and prove them to anyone.'),
-    ('employers', GREEN, 'For recruiters & employers',
-     'Hire verified talent, not resumes.',
-     'A signed record of an assessment you can open, inspect and verify yourself.'),
-    ('institutions', BLUE, 'For institutions',
-     'Your LMS. Their credentials.',
-     'Open source, self-hostable, mapped to a public skill graph. No vendor lock-in.'),
     ('verify', INDIGO, 'Verify',
      'Check a credential yourself.',
      'The signature is verified in your browser, against the issuer’s own key. Nothing is uploaded.'),
-    ('pilots', BLUE, 'Pilots',
-     'Small, real, and measured.',
-     'One program or one role family, with success measures agreed before we start.'),
-    ('partners', WARM, 'Partners',
-     'Where access is hardest.',
-     'Offline-first learning, multilingual delivery, and credentials that outlast the program.'),
+    ('cloud', CLOUD, 'Alexandria Cloud',
+     'Evidence into decisions, without losing the evidence.',
+     'Review learner-owned evidence, verify credentials and record decisions people can audit.',
+     '<b>Learners</b> never pay'),
     ('trust', INDIGO, 'Trust',
      'What we can claim today.',
      'Dated statuses instead of adjectives. Where something is not reviewed or built, this says so.'),
@@ -165,7 +158,8 @@ def gradients(blobs, theme: str) -> str:
 
 
 def html(card, theme: str, fonts: dict) -> str:
-    _stem, blobs, eyebrow, title, sub = card
+    _stem, blobs, eyebrow, title, sub, *rest = card
+    tag = rest[0] if rest else '<b>Free</b> and open source'
     t = THEME[theme]
     title_px = title_size(title)
     return f"""<!doctype html>
@@ -220,7 +214,7 @@ def html(card, theme: str, fonts: dict) -> str:
     <div class="eyebrow">{eyebrow}</div>
     <h1>{title}</h1>
     <p>{sub}</p>
-    <div class="foot"><span>alexandria.ifftu.dev</span><span><b>Free</b> and open source</span></div>
+    <div class="foot"><span>alexandria.ifftu.dev</span><span>{tag}</span></div>
   </div>
 </div>
 """

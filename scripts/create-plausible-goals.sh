@@ -40,6 +40,8 @@ GOALS=(
   Nav-Technology
   Nav-Verify
   Nav-Pilots
+  Nav-Blog
+  Nav-Cloud
   CTA-GitHub
   Announcement
   404

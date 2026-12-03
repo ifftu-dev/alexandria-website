@@ -5,12 +5,10 @@ Updated: 2026-12-03
 
 ## Netlify build
 
-Netlify builds with `npm install && npm run generate` and publishes `dist/`. `generate` first fetches the verifier (below), then runs `nuxt generate`, `scripts/finish-output.mjs`, `scripts/order-headers.mjs` and `scripts/build-files.mjs` (verifier site only). `netlify.toml` also carries:
+Netlify builds with `npm install && npm run generate` and publishes `dist/`. `generate` first fetches the verifier (below), then runs `nuxt generate`, `scripts/finish-output.mjs`, `scripts/order-headers.mjs` and `scripts/build-files.mjs` (verifier site only). Asset caching for `/_nuxt/*`, `/_nuxt/builds/*` and `/_nuxt/builds/meta/*` lives in `public/_headers`; `scripts/order-headers.mjs` orders the rules so specific paths win. `netlify.toml` carries:
 
 - Security headers on every path: `Strict-Transport-Security`, `Permissions-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`
 - A JSON content type for `/.well-known/apple-app-site-association`, required for iOS Universal Links
-
-Asset caching comes from the rules Nitro writes to `dist/_headers`; the comments in `netlify.toml` say why it is not set there.
 
 ## Content security policy
 

@@ -145,6 +145,10 @@ export default defineNuxtConfig({
     },
   },
 
+  features: {
+    inlineStyles: true,
+  },
+
   // Emit the prerendered static site to `dist/` so it matches
   // netlify.toml's `publish = "dist"`. (Nuxt 4's default is
   // `.output/public`.) Keeps public/.well-known + app-open.html in the
@@ -153,7 +157,7 @@ export default defineNuxtConfig({
     output: { publicDir: target.outDir },
 
     prerender: {
-      // Emit `recruiter.html`, not `recruiter/index.html`. With the default,
+      // Emit `cloud.html`, not `cloud/index.html`. With the default,
       // Netlify serves the page at `/recruiter/` and 301s `/recruiter` to it —
       // while every canonical, sitemap entry and internal link says
       // `/recruiter`. Canonicals pointing at a redirect is the kind of thing
@@ -219,7 +223,7 @@ export default defineNuxtConfig({
         // leaves them off /verify.
         // Declared before the raster icons on purpose: a browser that supports
         // SVG favicons takes the first one it understands, and only this file
-        // follows the reader's colour scheme.
+        // follows the reader's color scheme.
         { rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' },
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
         { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },

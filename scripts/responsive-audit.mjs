@@ -7,10 +7,10 @@ import { chromium } from 'playwright'
 
 const BASE = process.argv[2] ?? 'http://localhost:8931'
 // Flat filenames because the emitted site is flat (autoSubfolderIndex: false).
-// Against a real host, '/recruiter' works too; a local static server would hand
+// Against a real host, '/cloud' works too; a local static server would hand
 // back a directory listing for it instead, which silently audits the wrong page.
 const PAGES = process.env.AUDIT_PATHS?.split(',')
-  ?? ['/', '/recruiter.html', '/institutions.html', '/privacy.html']
+  ?? ['/', '/cloud.html', '/learners.html', '/technology.html', '/verify.html', '/privacy.html']
 const WIDTHS = [320, 360, 390, 414, 480, 640, 768, 834, 1024, 1280, 1440]
 
 const audit = () => {

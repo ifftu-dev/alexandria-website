@@ -106,7 +106,7 @@ test.describe('enquiries → Plunk', () => {
         organisation: 'E2E test — safe to delete',
         context: 'Automated end-to-end check of the enquiry endpoint.',
         cohort: '25-200',
-        source: '/employers',
+        source: '/cloud',
       },
     })
     expect(res.status()).toBe(200)
@@ -145,7 +145,7 @@ test.describe('the forms that call them', () => {
   })
 
   test('the enquiry form posts audience and organisation', async ({ page }) => {
-    await gotoHydrated(page, '/pilots')
+    await gotoHydrated(page, '/cloud')
     let posted: string | null = null
     await page.route('**/api/pilot', async (route) => {
       posted = route.request().postData() ?? ''
@@ -164,6 +164,6 @@ test.describe('the forms that call them', () => {
     expect(sent.email).toBe('e2e@example.com')
     expect(sent.organisation).toBe('E2E Org')
     // Without this the two lists merge, which is the thing the split exists to stop.
-    expect(['institution', 'employer']).toContain(sent.audience)
+    expect(['institution', 'employer', 'partner']).toContain(sent.audience)
   })
 })
