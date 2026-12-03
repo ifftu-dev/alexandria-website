@@ -103,8 +103,21 @@ interface FetchOptions {
  * on any failure; the caller decides what to fall back to.
  */
 export async function fetchReleasePluginIndex(options: FetchOptions = {}): Promise<PluginIndex> {
-  const get = options.fetch ?? globalThis.fetch
-  const signal = AbortSignal.timeout(options.timeoutMs ?? 8000)
+  // A ref'd timer, not AbortSignal.timeout(): that one is unref'd, so a stalled
+  // request with nothing else pending lets Node exit before the abort fires.
+  const controller = new AbortController()
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('plugin index request timed out', 'TimeoutError')),
+    options.timeoutMs ?? 8000,
+  )
+  try {
+    return await fetchWithSignal(options.fetch ?? globalThis.fetch, controller.signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function fetchWithSignal(get: typeof globalThis.fetch, signal: AbortSignal): Promise<PluginIndex> {
   const headers = { 'User-Agent': 'alexandria-website-build' }
 
   const list = await get(`https://api.github.com/repos/${PLUGIN_INDEX_REPO}/releases?per_page=10`, {
