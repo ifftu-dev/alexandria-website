@@ -1,7 +1,7 @@
 # Design system
 
 Status: live
-Updated: 2026-12-03
+Updated: 2026-12-04
 
 Type, layout values, pages and components of the marketing site. The code is the reference; this explains the choices behind it.
 
@@ -15,7 +15,7 @@ Three site families, all self-hosted at the Latin subset in `assets/css/main.css
 | Body, UI | Public Sans | 21 KB lighter than the Inter it replaced |
 | Eyebrows, footnotes, code, data values | IBM Plex Mono | The eyebrow is the one place the mono carries meaning: it marks a label so it stops competing with the serif heading under it |
 
-Both site faces have metric-matched local fallbacks (Georgia for Newsreader, with separate roman and italic metrics, and Arial for Public Sans) so the swap does not reflow. Newsreader uses `font-display: optional` and `app.vue` preloads both normal and italic faces so the hero H1 does not re-wrap on platforms without Georgia.
+Both site faces have metric-matched local fallbacks (Georgia on macOS/Windows, Liberation/Noto/DejaVu Serif on Linux and Android for Newsreader, with separate roman and italic metrics; Arial for Public Sans) so any fallback stays close in size. Newsreader uses `font-display: block` and `app.vue` preloads both normal and italic faces (27 KB + 18 KB) so headings paint directly in Newsreader 300 without flashing or getting stuck on a heavier fallback serif, and without re-wrapping the hero.
 
 ### The design values live in one place
 
@@ -48,6 +48,7 @@ credentials), which answers a question the reader has not been asked yet.
 | **/cloud** | Alexandria Cloud (proprietary, commercial): interactive console preview, hiring (`#hiring`), learning programs (`#learning-programs`), public programs (`#public-programs`), and the pilot inquiry form (`#pilot`) |
 | **/verify** | A **working** verifier: the app's reference verifier compiled to WebAssembly. Open a share link, drop a share file or paste a credential, and it shows Valid, Not valid or Can't confirm yet in the wording of protocol specification §14.12c — no upload, no account. Its sample (`public/sample-share.json`) is the app's bundle vector `01-signed-lists-clear`, signed with a published test key |
 | **/trust** | Security and compliance posture, dated |
+| **/plugins** | Index of the app’s built-in plugins. Built from the `plugin-index.json` on the newest app release that has one, falling back to `data/plugin-index.json` (`modules/plugin-index.ts`, `utils/pluginIndex.ts`) |
 | **/privacy** | Plain-language policy. **Not reviewed by a lawyer** |
 | **/blog**, **/blog/[slug]** | Posts from `content/blog/*.md`, inlined at build time |
 | **error.vue** | Root-level error page; fires a `404` goal on 404 responses |
@@ -97,7 +98,7 @@ badly, and WhatsApp declines to fetch previews much beyond 300 KB.
 ### Light and dark, and what that actually means
 
 The generator produces **two sets** — `home.jpg` and `home-light.jpg`, and so on
-for every route with a card (ten today). It is worth being exact about what the pair buys, because
+for every route with a card (eleven today). It is worth being exact about what the pair buys, because
 it is easy to assume more:
 
 > **Open Graph has no mechanism for color scheme.** Slack, LinkedIn, X, iMessage

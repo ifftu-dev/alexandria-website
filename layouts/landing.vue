@@ -293,6 +293,7 @@ const year = new Date().getFullYear()
               <li><NuxtLink to="/why-recognition" class="plausible-event-name=Nav-Recognition">Why recognition</NuxtLink></li>
               <li><NuxtLink to="/blog" class="plausible-event-name=Nav-Blog">Blog</NuxtLink></li>
               <li><NuxtLink to="/technology" class="plausible-event-name=Nav-Technology">Technology</NuxtLink></li>
+              <li><NuxtLink to="/plugins">Plugins</NuxtLink></li>
               <li><NuxtLink to="/trust">Trust</NuxtLink></li>
             </ul>
           </div>

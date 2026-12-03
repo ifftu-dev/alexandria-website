@@ -225,7 +225,9 @@ function publish(content: Content) {
 .h1 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; letter-spacing: -0.015em; }
 
 /* Feed */
-.feed { margin-inline: auto; max-width: 64rem; }
+/* Left-aligned rather than centered (the app's mx-auto), so every screen's
+   content starts the same distance from the sidebar. */
+.feed { max-width: 64rem; }
 .feed-head { margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .intro { display: none; margin-top: 0.25rem; font-size: 0.875rem; line-height: 1.25rem; color: var(--app-muted-foreground); }
 .filters { margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
@@ -267,7 +269,7 @@ function publish(content: Content) {
 @container ar (min-width: 640px) { .legacy-title { font-size: 1.25rem; } }
 
 /* Post */
-.post-page { margin-inline: auto; max-width: 56rem; }
+.post-page { max-width: 56rem; }
 .back { margin-bottom: 1.25rem; display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; line-height: 1rem; color: var(--app-muted-foreground); text-decoration: none; transition: color 120ms; }
 .back:hover { color: var(--app-foreground); }
 .post { overflow: clip; border-radius: var(--radius-xl); background: var(--app-card); box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); }
@@ -302,7 +304,7 @@ function publish(content: Content) {
 .not-found { font-size: 0.875rem; line-height: 1.25rem; color: var(--app-muted-foreground); }
 
 /* Create a post */
-.new-page { margin-inline: auto; max-width: 48rem; }
+.new-page { max-width: 48rem; }
 .new-page > * + * { margin-top: 1.5rem; }
 .new-back { display: inline-block; font-size: 0.875rem; line-height: 1.25rem; color: var(--app-muted-foreground); text-decoration: none; }
 .new-page > .h1 { margin-top: 0; }

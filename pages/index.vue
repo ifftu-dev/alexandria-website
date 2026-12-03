@@ -39,7 +39,8 @@ const steps = [
   { n: '01', title: 'Download & launch', body: 'Install on any device. Your account is created on the device itself — no email, no password to lose and nothing registered with a company.' },
   { n: '02', title: 'Learn & earn credentials', body: 'Take free courses, tutorials and assessments. Finish an assessment and you earn a credential for it — no waiting, no paperwork.' },
   { n: '03', title: 'Own & prove', body: 'Each credential is signed under your own identity and made tamper-proof, so anyone can check it is genuine — anywhere, even without Alexandria.' },
-  { n: '04', title: 'Share & take part', body: 'Share credentials with employers, choosing exactly what to reveal. What you have proven gives you a say in how your community is run.' },
+  // Sharing is in the app; governance by proven skill is roadmap, so that sentence carries its chip.
+  { n: '04', title: 'Share & take part', body: 'Share credentials with employers, choosing exactly what to reveal.', planned: 'What you have proven gives you a say in how your community is run.' },
 ]
 
 const codeTab = ref<'credential' | 'verify' | 'output'>('credential')
@@ -182,7 +183,12 @@ const waitlist = useWaitlist()
           <li v-for="step in steps" :key="step.n">
             <span class="flow-n">{{ step.n }}</span>
             <h3>{{ step.title }}</h3>
-            <p>{{ step.body }}</p>
+            <p>
+              {{ step.body }}
+              <template v-if="step.planned">
+                {{ step.planned }} <StatusChip state="planned" />
+              </template>
+            </p>
           </li>
         </ol>
       </div>

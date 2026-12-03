@@ -1,0 +1,324 @@
+{
+  "format": 1,
+  "release": "v0.11.2-alpha",
+  "plugins": [
+    {
+      "name": "3D Model Explorer",
+      "description": "Turn, take apart and rebuild 3D models, then answer challenges by tapping, naming, ordering and reassembling their parts.",
+      "version": "0.1.0",
+      "kinds": [
+        "interactive"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "biology",
+        "anatomy",
+        "chemistry",
+        "engineering"
+      ],
+      "scope": "course",
+      "slug": "model-explorer",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#model-explorer",
+      "download_bytes": 9297323
+    },
+    {
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#chart-maker",
+      "name": "Chart Maker",
+      "description": "Type a function and see its graph, with a Normal and a Scientific calculator, or find the function that draws a target graph.",
+      "version": "0.1.0",
+      "kinds": [
+        "graded",
+        "interactive"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "mathematics",
+        "functions",
+        "graphs"
+      ],
+      "scope": "course",
+      "slug": "chart-maker",
+      "download_bytes": 75720
+    },
+    {
+      "name": "Code Editor: C++",
+      "description": "Write and run C/C++ with syntax highlighting and live evaluation. Your code is interpreted locally by the bundled JSCPP engine (in a sandboxed Boa WebAssembly runtime) against test cases — no network, no server. Intro subset (no STL/templates). Graded submissions are re-run by the host's deterministic grader for credential-bearing scoring.",
+      "version": "0.1.0",
+      "kinds": [
+        "graded"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "programming",
+        "cpp",
+        "c",
+        "coding-challenge",
+        "practice"
+      ],
+      "scope": "course",
+      "slug": "editor-cpp",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#editor-cpp",
+      "download_bytes": 5332649
+    },
+    {
+      "name": "Code Editor: JavaScript",
+      "description": "Write and run JavaScript with syntax highlighting and live evaluation. Your code runs locally in a sandboxed Boa engine (WebAssembly) against test cases — no network, no server. Graded submissions are re-run by the host's deterministic grader for credential-bearing scoring.",
+      "version": "0.1.1",
+      "kinds": [
+        "graded"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "programming",
+        "javascript",
+        "coding-challenge",
+        "practice"
+      ],
+      "scope": "course",
+      "slug": "editor-javascript",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#editor-javascript",
+      "download_bytes": 4816106
+    },
+    {
+      "name": "Code Editor: Python",
+      "description": "Write and run Python with syntax highlighting and live evaluation. Your code runs locally on the RustPython engine (compiled to sandboxed WebAssembly) against test cases — no network, no server. Teaching subset (builtins only; no import math). Graded submissions are re-run by the host's deterministic grader for credential-bearing scoring.",
+      "version": "0.1.0",
+      "kinds": [
+        "graded"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "programming",
+        "python",
+        "coding-challenge",
+        "practice"
+      ],
+      "scope": "course",
+      "slug": "editor-python",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#editor-python",
+      "download_bytes": 10132214
+    },
+    {
+      "name": "Code Editor: TypeScript",
+      "description": "Write and run TypeScript with syntax highlighting and live evaluation. Types are stripped in-engine (sucrase) and the result runs locally in a sandboxed Boa engine (WebAssembly) against test cases — no network, no server. Graded submissions are re-run by the host's deterministic grader for credential-bearing scoring.",
+      "version": "0.1.1",
+      "kinds": [
+        "graded"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "programming",
+        "typescript",
+        "coding-challenge",
+        "practice"
+      ],
+      "scope": "course",
+      "slug": "editor-typescript",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#editor-typescript",
+      "download_bytes": 5089363
+    },
+    {
+      "name": "Code Editors",
+      "description": "A suite of graded code editors. Installing it pulls in the per-language editor plugins (JavaScript, TypeScript, C++, Python), each of which highlights, live-evaluates, and grades the learner's code locally against test cases.",
+      "version": "0.1.0",
+      "kinds": [
+        "interactive"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "programming",
+        "coding-challenge",
+        "practice"
+      ],
+      "scope": "course",
+      "slug": "editors",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#editors",
+      "download_bytes": 6427
+    },
+    {
+      "name": "IRL Review",
+      "description": "Submit work in any format (image, audio, video, document) to an instructor for review. Receive a score, written feedback, and per-skill ratings back through the local instructor inbox.",
+      "version": "0.1.0",
+      "kinds": [
+        "interactive"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "review",
+        "instructor",
+        "portfolio"
+      ],
+      "scope": "course",
+      "slug": "irl-review",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#irl-review",
+      "download_bytes": 28944
+    },
+    {
+      "name": "Language Lab",
+      "description": "Practise a new language: dictation, reading with a tap-to-translate glossary, guided writing, sentence building and read-aloud recordings with an on-device pronunciation check. Instructions in Hindi and English.",
+      "version": "0.1.0",
+      "kinds": [
+        "graded",
+        "interactive"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "language",
+        "english",
+        "reading",
+        "writing",
+        "speaking"
+      ],
+      "scope": "course",
+      "slug": "language-lab",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#language-lab",
+      "download_bytes": 63618
+    },
+    {
+      "name": "Multiple Choice Question",
+      "description": "Built-in graded MCQ element. Single or multiple correct answers; partial-credit scoring with penalties for wrong selections.",
+      "version": "1.0.0",
+      "kinds": [
+        "graded"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "assessment"
+      ],
+      "scope": "global",
+      "slug": "mcq",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#mcq",
+      "download_bytes": 0
+    },
+    {
+      "name": "Music Instrument Trainer",
+      "description": "Canonical interactive demo: shows a target note, requests microphone, and visualises live audio amplitude. Demonstrates the capability-prompt flow end-to-end.",
+      "version": "0.1.0",
+      "kinds": [
+        "interactive"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "music",
+        "demo"
+      ],
+      "scope": "course",
+      "slug": "music-trainer",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#music-trainer",
+      "download_bytes": 8387
+    },
+    {
+      "name": "Music Reviews",
+      "description": "Plays a target sequence of notes and listens to the learner; flags each note as correct or wrong using live pitch detection.",
+      "version": "0.1.0",
+      "kinds": [
+        "interactive"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "music",
+        "ear-training",
+        "pitch"
+      ],
+      "scope": "course",
+      "slug": "music-reviews",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#music-reviews",
+      "download_bytes": 59279
+    },
+    {
+      "name": "Workout Assist",
+      "description": "Record a movement and practise alongside it with live pose tracking and one correction at a time.",
+      "version": "0.1.0",
+      "kinds": [
+        "interactive"
+      ],
+      "platforms": [
+        "macos",
+        "windows",
+        "linux",
+        "ios",
+        "android"
+      ],
+      "subject_tags": [
+        "fitness",
+        "movement"
+      ],
+      "scope": "course",
+      "slug": "workout-assist",
+      "plugin_id": "did:key:z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z#workout-assist",
+      "download_bytes": 7268757
+    }
+  ]
+}

@@ -8,7 +8,8 @@
  *    the whole window is one button.
  *  - "Open full view" moves it into a fullscreen dialog (teleported to <body>,
  *    page scroll locked) where the app scrolls as the real one does, and where
- *    a phone gets the app's own mobile layout.
+ *    a phone gets the app's own mobile layout. Close, Esc or a click on the
+ *    backdrop around the window leaves it.
  *
  * The default slot is the app, laid out at least 1180px wide (its desktop
  * layout, as on a laptop) and scaled down with stepped `zoom` to fit: pure CSS,
@@ -65,6 +66,21 @@ async function closeFull() {
   openBtn.value?.focus()
 }
 
+/**
+ * A click on the backdrop around the window closes the full view, as a modal's
+ * would. Only when the press started outside the window too: a text selection
+ * dragged out of the app, or a slider released past its edge, must not close it.
+ */
+let pressedOutside = false
+const outsideWindow = (event: Event) => !(event.target as Element | null)?.closest('.pw-window')
+function onBackdropDown(event: PointerEvent) {
+  pressedOutside = full.value && outsideWindow(event)
+}
+function onBackdropClick(event: MouseEvent) {
+  if (pressedOutside && outsideWindow(event)) closeFull()
+  pressedOutside = false
+}
+
 /** Escape closes, unless the app used it first (to close its own menu); Tab stays inside the dialog. */
 function onKey(event: KeyboardEvent) {
   if (event.key === 'Escape') {
@@ -117,6 +133,8 @@ defineExpose({ full, openFull, closeFull })
         :role="full ? 'dialog' : undefined"
         :aria-modal="full ? 'true' : undefined"
         :aria-label="full ? `${props.label}, full view` : undefined"
+        @pointerdown="onBackdropDown"
+        @click="onBackdropClick"
       >
         <div v-if="full" class="pw-overlay-bar">
           <span class="pw-overlay-title">{{ title }}</span>
@@ -162,31 +180,35 @@ defineExpose({ full, openFull, closeFull })
   box-shadow: 0 30px 80px -30px rgb(15 27 61 / 0.35);
   -webkit-font-smoothing: antialiased;
 }
-.pw-frame { position: relative; container-type: inline-size; width: 100%; height: 100%; }
-/* Each step keeps the laid-out width at or above 1180px; dividing by the zoom
-   makes the rendered width exactly the window's. Inline, the steps go all the
-   way down to a phone, where the window is a thumbnail of the desktop layout.
-   In the full view, below 900px is the app's own mobile layout at 1:1. The
-   wider steps name both modes so they outrank the inline ones.
-   Height stays 100%: Chrome and Safari resolve a zoomed box's percentage
-   height in its own zoomed units already, so dividing it too makes the frame
-   a step taller than the window and cuts off its bottom. Widths in `cqw` come
-   from the unzoomed container, so those do need dividing. */
-@container pw (min-width: 1px) { .pw-window.is-inline .pw-frame { zoom: 0.24; width: calc(100cqw / 0.24); } }
-@container pw (min-width: 300px) { .pw-window.is-inline .pw-frame { zoom: 0.25; width: calc(100cqw / 0.25); } }
-@container pw (min-width: 330px) { .pw-window.is-inline .pw-frame { zoom: 0.28; width: calc(100cqw / 0.28); } }
-@container pw (min-width: 360px) { .pw-window.is-inline .pw-frame { zoom: 0.3; width: calc(100cqw / 0.3); } }
-@container pw (min-width: 420px) { .pw-window.is-inline .pw-frame { zoom: 0.35; width: calc(100cqw / 0.35); } }
-@container pw (min-width: 480px) { .pw-window.is-inline .pw-frame { zoom: 0.4; width: calc(100cqw / 0.4); } }
-@container pw (min-width: 560px) { .pw-window.is-inline .pw-frame { zoom: 0.47; width: calc(100cqw / 0.47); } }
-@container pw (min-width: 660px) { .pw-window.is-inline .pw-frame { zoom: 0.55; width: calc(100cqw / 0.55); } }
-@container pw (min-width: 760px) { .pw-window.is-inline .pw-frame { zoom: 0.64; width: calc(100cqw / 0.64); } }
-@container pw (min-width: 840px) { .pw-window.is-inline .pw-frame { zoom: 0.7; width: calc(100cqw / 0.7); } }
-@container pw (min-width: 900px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.72; width: calc(100cqw / 0.72); } }
-@container pw (min-width: 1000px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.8; width: calc(100cqw / 0.8); } }
-@container pw (min-width: 1100px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.87; width: calc(100cqw / 0.87); } }
-@container pw (min-width: 1200px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.94; width: calc(100cqw / 0.94); } }
-@container pw (min-width: 1300px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 1; width: 100%; } }
+/* `isolation` keeps the app's own overlays (its dialogs, menus) stacked inside
+   the frame, below the window's fade and Open button, even if one is still
+   open when the full view closes. */
+.pw-frame { position: relative; isolation: isolate; container-type: inline-size; width: 100%; height: 100%; }
+/* Each step keeps the laid-out width at or above 1180px. Inline, the steps go
+   all the way down to a phone, where the window is a thumbnail of the desktop
+   layout. In the full view, below 900px is the app's own mobile layout at 1:1.
+   The wider steps name both modes so they outrank the inline ones.
+   Both width and height stay 100%: percentage sizes on a zoomed box already
+   resolve against the unzoomed parent (`.pw-window`) across Chrome, Safari and
+   Firefox, so `.pw-frame` lays out at `parent / zoom` and renders flush with
+   the window. Dividing `100cqw / zoom` works in Chrome and Safari only because
+   they resolve `cqw` unzoomed; Firefox resolves `cqw` in the zoomed box's
+   units, dividing twice and clipping the right edge of the preview. */
+@container pw (min-width: 1px) { .pw-window.is-inline .pw-frame { zoom: 0.24; } }
+@container pw (min-width: 300px) { .pw-window.is-inline .pw-frame { zoom: 0.25; } }
+@container pw (min-width: 330px) { .pw-window.is-inline .pw-frame { zoom: 0.28; } }
+@container pw (min-width: 360px) { .pw-window.is-inline .pw-frame { zoom: 0.3; } }
+@container pw (min-width: 420px) { .pw-window.is-inline .pw-frame { zoom: 0.35; } }
+@container pw (min-width: 480px) { .pw-window.is-inline .pw-frame { zoom: 0.4; } }
+@container pw (min-width: 560px) { .pw-window.is-inline .pw-frame { zoom: 0.47; } }
+@container pw (min-width: 660px) { .pw-window.is-inline .pw-frame { zoom: 0.55; } }
+@container pw (min-width: 760px) { .pw-window.is-inline .pw-frame { zoom: 0.64; } }
+@container pw (min-width: 840px) { .pw-window.is-inline .pw-frame { zoom: 0.7; } }
+@container pw (min-width: 900px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.72; } }
+@container pw (min-width: 1000px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.8; } }
+@container pw (min-width: 1100px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.87; } }
+@container pw (min-width: 1200px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 0.94; } }
+@container pw (min-width: 1300px) { .pw-window:is(.is-inline, .is-full) .pw-frame { zoom: 1; } }
 
 /* ── Inline: a window that never scrolls ── */
 .pw-window.is-inline { aspect-ratio: 16 / 10; max-height: 780px; }
