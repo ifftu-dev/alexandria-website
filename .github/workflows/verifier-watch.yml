@@ -4,8 +4,9 @@ name: Verifier watch
 # response headers, with the signed file list of the current verify-v*
 # release, taken from GitHub and checked with cosign against the publish
 # workflow's identity and the transparency log (scripts/watch-verifier.mjs).
-# A difference present in two consecutive runs fails the run, and GitHub
-# notifies. It never changes the site. The monitoring service runs a second
+# A difference present in two consecutive runs fails the run, and so do two
+# consecutive runs that could not read the release; GitHub notifies. It never
+# changes the site. The monitoring service runs a second
 # copy that shares no account with this one.
 #
 # Off until the repository variable VERIFIER_WATCH_ORIGIN names the verifier

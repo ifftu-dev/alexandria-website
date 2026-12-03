@@ -138,17 +138,39 @@ test('the served list must equal the signed one', async (t) => {
   assert.deepEqual(pending.map(f => f.path), ['build-files.json'])
 })
 
-test('GitHub unreachable compares nothing and keeps the previous findings', async (t) => {
+test('a round that could not check alerts nothing at first and keeps the previous findings', async (t) => {
   const dir = copy(t)
   writeFileSync(join(dir, 'site/verifier/trust.json'), 'changed\n')
   const first = await round(dir)
   rmSync(join(dir, 'releases.json'))
   const down = await round(dir, accept, first.state)
-  assert.match(down.result.inconclusive, /HTTP 404/)
-  assert.deepEqual(down.state, first.state)
+  assert.match(down.result.unavailable, /HTTP 404/)
+  assert.deepEqual(down.alerts, [])
+  assert.equal(down.pending.length, 1)
+  assert.match(down.pending[0].served, /HTTP 404/)
   cpSync(join(FIXTURE, 'releases.json'), join(dir, 'releases.json'))
   const back = await round(dir, accept, down.state)
-  assert.equal(back.alerts.length, 1)
+  assert.deepEqual(back.alerts.map(f => f.path), ['verifier/trust.json'])
+})
+
+test('two consecutive rounds that could not check raise an alert', async (t) => {
+  const dir = copy(t)
+  rmSync(join(dir, 'releases.json'))
+  const first = await round(dir)
+  assert.deepEqual(first.alerts, [])
+  const second = await round(dir, accept, first.state)
+  assert.equal(second.alerts.length, 1)
+  assert.equal(second.alerts[0].unavailable, true)
+  assert.match(second.alerts[0].served, /GitHub releases answered HTTP 404/)
+})
+
+test('a round that checks again clears the could-not-check finding', async (t) => {
+  const dir = copy(t)
+  rmSync(join(dir, 'releases.json'))
+  const down = await round(dir)
+  cpSync(join(FIXTURE, 'releases.json'), join(dir, 'releases.json'))
+  const back = await round(dir, accept, down.state)
+  assert.deepEqual([back.alerts, back.pending, back.state], [[], [], {}])
 })
 
 test('cosign checks the exact identity and issuer', () => {
@@ -182,6 +204,19 @@ test('dry run: the fixture passes, and a difference fails only on the second run
   const second = run()
   assert.equal(second.status, 1)
   assert.match(second.stdout, new RegExp(`ALERT \\(two rounds\\) verifier/trust\\.json: signed ${TRUST_SHA256}, served ${CHANGED_SHA256}`))
+})
+
+test('dry run: a release that cannot be read fails on the second run', (t) => {
+  const dir = copy(t)
+  const state = join(dir, 'state.json')
+  rmSync(join(dir, 'releases.json'))
+  const run = () => spawnSync(process.execPath, [SCRIPT, '--dry-run', dir, '--state', state], { encoding: 'utf8', env: { PATH: process.env.PATH } })
+  const first = run()
+  assert.equal(first.status, 0, first.stderr)
+  assert.match(first.stdout, /Could not check, rechecked next run: GitHub releases answered HTTP 404/)
+  const second = run()
+  assert.equal(second.status, 1)
+  assert.match(second.stdout, /ALERT \(two rounds\) could not check: GitHub releases answered HTTP 404/)
 })
 
 test('the watch workflow runs every five minutes, read-only, off until its origin is set', () => {

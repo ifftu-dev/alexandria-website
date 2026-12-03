@@ -19,11 +19,12 @@
  * notifies. A difference seen once passes: a deployment replaces files over
  * a few seconds, and the release appears shortly before its files. The
  * previous round's findings are kept in the `--state` file (the workflow
- * carries it between runs in the Actions cache). A round that cannot read
- * GitHub compares nothing, passes and keeps the previous findings.
+ * carries it between runs in the Actions cache).
  *
- * A host that serves a changed page only to chosen visitors can evade this
- * and any other watcher.
+ * A round that cannot read the release from GitHub is unavailable: it keeps
+ * the previous round's findings, and two unavailable rounds in a row fail the
+ * run as a difference does ("could not check"). A list whose signature does
+ * not verify is a difference in its own right.
  *
  * Usage:
  *   node scripts/watch-verifier.mjs [--state <file>] [--dry-run <fixture-dir>]
@@ -76,19 +77,20 @@ function originUrl(origin, path) {
 /**
  * One comparison. `fetch(url)` resolves `{ status, headers, body }` (header
  * names lower-case, body a Buffer) or rejects; `verifySignature(list, bundle,
- * identity)` resolves `{ ok, reason }`. Resolves `{ inconclusive }` when
- * GitHub could not be read, otherwise `{ tag, commit, filesChecked, findings }`.
+ * identity)` resolves `{ ok, reason }`. Resolves `{ unavailable }` (the
+ * reason) when the release could not be read from GitHub, otherwise
+ * `{ tag, commit, filesChecked, findings }`.
  */
 export async function watchRound({ origin, repo, workflowIdentity, fetch, verifySignature }) {
   let releases
   try {
     const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`)
-    if (res.status !== 200) return { inconclusive: `GitHub releases answered HTTP ${res.status}` }
+    if (res.status !== 200) return { unavailable: `GitHub releases answered HTTP ${res.status}` }
     releases = JSON.parse(res.body.toString('utf8'))
   }
-  catch (error) { return { inconclusive: `GitHub releases: ${error.message}` } }
+  catch (error) { return { unavailable: `GitHub releases: ${error.message}` } }
   const release = currentRelease(Array.isArray(releases) ? releases : [])
-  if (!release) return { inconclusive: `no published ${TAG_PREFIX}* release` }
+  if (!release) return { unavailable: `no published ${TAG_PREFIX}* release` }
   const tag = release.tag_name
   const round = { tag, commit: null, filesChecked: 0, findings: [] }
   const finding = (path, expected, served, header = null) => round.findings.push({ path, header, expected, served })
@@ -100,14 +102,14 @@ export async function watchRound({ origin, repo, workflowIdentity, fetch, verify
     finding(FILE_LIST_BUNDLE, `release ${tag} carries ${FILE_LIST} and ${FILE_LIST_BUNDLE}`, 'an asset is missing from the release')
     return round
   }
-  if (!listUrl.startsWith(prefix) || !bundleUrl.startsWith(prefix)) return { inconclusive: `release ${tag} names an asset outside ${prefix}` }
+  if (!listUrl.startsWith(prefix) || !bundleUrl.startsWith(prefix)) return { unavailable: `release ${tag} names an asset outside ${prefix}` }
   let listBytes, bundleBytes
   try {
     const [l, b] = [await fetch(listUrl), await fetch(bundleUrl)]
-    if (l.status !== 200 || b.status !== 200) return { inconclusive: `release assets answered HTTP ${l.status} and ${b.status}` }
+    if (l.status !== 200 || b.status !== 200) return { unavailable: `release assets answered HTTP ${l.status} and ${b.status}` }
     ;[listBytes, bundleBytes] = [l.body, b.body]
   }
-  catch (error) { return { inconclusive: `release assets: ${error.message}` } }
+  catch (error) { return { unavailable: `release assets: ${error.message}` } }
 
   const identity = signerIdentity(workflowIdentity, tag)
   const signature = await verifySignature(listBytes, bundleBytes, identity)
@@ -170,16 +172,24 @@ export async function watchRound({ origin, repo, workflowIdentity, fetch, verify
   return round
 }
 
-const keyOf = f => (f.header ? `header:${f.header}` : `file:${f.path}`)
+const UNAVAILABLE = 'unavailable'
+const keyOf = f => (f.unavailable ? UNAVAILABLE : f.header ? `header:${f.header}` : `file:${f.path}`)
 
 /**
  * Split this round's findings into alerts (also in the previous round) and
  * pending (first seen now). `previous` maps keys to findings; the result's
- * `state` is what the next round compares with. An inconclusive round keeps
- * the previous state.
+ * `state` is what the next round compares with. An unavailable round adds a
+ * "could not check" finding to the previous state, so a second one in a row
+ * alerts, and the findings before it still count in the round after it.
  */
 export function evaluate(previous, round) {
-  if (round.inconclusive) return { alerts: [], pending: [], state: previous }
+  if (round.unavailable) {
+    const finding = { path: null, header: null, expected: 'a readable release to compare with', served: round.unavailable, unavailable: true }
+    const state = { ...previous, [UNAVAILABLE]: finding }
+    return UNAVAILABLE in previous
+      ? { alerts: [finding], pending: [], state }
+      : { alerts: [], pending: [finding], state }
+  }
   const state = Object.fromEntries(round.findings.map(f => [keyOf(f), f]))
   const alerts = round.findings.filter(f => keyOf(f) in previous)
   const pending = round.findings.filter(f => !(keyOf(f) in previous))
@@ -283,7 +293,7 @@ export function settingsFrom(env) {
   return { origin: url.origin, repo, workflowIdentity, issuer: env.VERIFIER_WATCH_ISSUER?.trim() || GITHUB_ACTIONS_ISSUER }
 }
 
-const describe = f => `${f.header ? `${f.header} header on ${f.path}` : f.path}: signed ${f.expected}, served ${f.served}`
+const describe = f => f.unavailable ? `could not check: ${f.served}` : `${f.header ? `${f.header} header on ${f.path}` : f.path}: signed ${f.expected}, served ${f.served}`
 
 async function main(argv, env) {
   const flag = name => { const i = argv.indexOf(name); return i < 0 ? null : argv[i + 1] }
@@ -309,8 +319,11 @@ async function main(argv, env) {
     writeFileSync(stateFile, `${JSON.stringify({ findings: state }, null, 2)}\n`)
   }
 
-  const lines = round.inconclusive
-    ? [`Inconclusive, nothing compared: ${round.inconclusive}`]
+  const lines = round.unavailable
+    ? [
+        ...alerts.map(f => `ALERT (two rounds) ${describe(f)}`),
+        ...pending.map(f => `Could not check, rechecked next run: ${f.served}`),
+      ]
     : [
         `${settings.origin} against ${round.tag} (${round.commit ?? 'no commit'}): ${round.filesChecked} files checked.`,
         ...(round.findings.length ? [] : ['Every file and header matches the signed build.']),
