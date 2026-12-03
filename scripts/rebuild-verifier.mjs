@@ -7,7 +7,8 @@
  *   node scripts/rebuild-verifier.mjs <ref> --list <path-or-url> [--repo <url-or-path>] [--origin <url>] [--keep]
  *
  * --list   The list to compare with. Default: `build-files.json` from the
- *          GitHub release for the tag.
+ *          GitHub release for the tag. Its Sigstore bundle is read from the
+ *          same place with `.sigstore.json` appended.
  * --repo   Where to fetch the source. Default: the public repository. A local
  *          path works too, for checking a commit before tagging it.
  * --origin The ALEXANDRIA_VERIFY_ORIGIN the release was built with: the
@@ -24,29 +25,90 @@
  * list). Use the Node version in that commit's .nvmrc: the script warns when
  * it differs.
  *
+ * Before building, the list's bundle is checked with `cosign verify-blob`
+ * when cosign is installed: signed by the publish workflow of the public
+ * repository (at exactly the tag, when the ref is a `verify-v*` tag), issued
+ * by GitHub Actions. A bundle that does not verify stops the script. Without
+ * cosign, or without a bundle, the script still compares, and says plainly
+ * that the list it compared with is unverified.
+ *
  * This script is what "repeatable" means for the verifier site: if two builds
  * of one tag differ, the build is fixed until they do not.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { FILE_LIST, compareFileLists } from './build-files.mjs'
+import { FILE_LIST, FILE_LIST_BUNDLE, compareFileLists } from './build-files.mjs'
 import { VERIFIER_OUT_DIR, VERIFY_ORIGIN_ENV, siteTarget } from './site-target.mjs'
+import { GITHUB_ACTIONS_ISSUER, TAG_PREFIX } from './watch-verifier.mjs'
 
 export const PUBLIC_REPO = 'ifftu-dev/alexandria-website'
 export const releaseListUrl = tag => `https://github.com/${PUBLIC_REPO}/releases/download/${tag}/${FILE_LIST}`
 
-/** A list from a URL or a file. */
-export async function readList(source) {
+/** The publish workflow of the public repository; a release's list is signed by it at the release's tag. */
+export const PUBLISH_WORKFLOW = `https://github.com/${PUBLIC_REPO}/.github/workflows/verifier-publish.yml`
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The bytes at a URL or in a file, or null when there is nothing there (404, no such file). */
+export async function readSource(source) {
   if (/^https:\/\//.test(source)) {
     const res = await fetch(source, { redirect: 'follow' })
+    if (res.status === 404) return null
     if (!res.ok) throw new Error(`GET ${source} answered ${res.status}`)
-    return res.json()
+    return Buffer.from(await res.arrayBuffer())
   }
-  return JSON.parse(readFileSync(source, 'utf8'))
+  return existsSync(source) ? readFileSync(source) : null
+}
+
+/**
+ * The `cosign verify-blob` arguments for a list: the exact signer identity
+ * for a `verify-v*` tag, otherwise the publish workflow at any such tag.
+ */
+export function signatureArgs({ list, bundle, ref }) {
+  const identity = ref.startsWith(TAG_PREFIX)
+    ? ['--certificate-identity', `${PUBLISH_WORKFLOW}@refs/tags/${ref}`]
+    : ['--certificate-identity-regexp', `^${escapeRegExp(`${PUBLISH_WORKFLOW}@refs/tags/${TAG_PREFIX}`)}`]
+  return ['verify-blob', '--bundle', bundle, ...identity, '--certificate-oidc-issuer', GITHUB_ACTIONS_ISSUER, list]
+}
+
+/**
+ * Runs cosign: resolves `{ ok: true }`, `{ ok: false, reason }`, or
+ * `{ missing: true }` when there is no cosign to run.
+ */
+export function cosignRunner({ command = 'cosign' } = {}) {
+  return (args) => {
+    try {
+      execFileSync(command, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 })
+      return { ok: true }
+    }
+    catch (error) {
+      if (error.code === 'ENOENT') return { missing: true }
+      const reason = String(error.stderr || error.message).trim().split('\n').at(-1)
+      return { ok: false, reason }
+    }
+  }
+}
+
+/**
+ * Check a list's Sigstore bundle. `status` is `verified`, `failed` (with
+ * cosign's reason) or `unverified` (with why it could not be checked).
+ */
+export function checkListSignature({ listBytes, bundleBytes, ref, run = cosignRunner() }) {
+  if (!bundleBytes) return { status: 'unverified', reason: 'no Sigstore bundle was found beside the list' }
+  const dir = mkdtempSync(join(tmpdir(), 'alexandria-verifier-signature-'))
+  try {
+    const list = join(dir, FILE_LIST)
+    const bundle = join(dir, FILE_LIST_BUNDLE)
+    writeFileSync(list, listBytes)
+    writeFileSync(bundle, bundleBytes)
+    const result = run(signatureArgs({ list, bundle, ref }))
+    if (result.missing) return { status: 'unverified', reason: 'cosign is not installed, so its signature was not checked' }
+    return result.ok ? { status: 'verified' } : { status: 'failed', reason: result.reason }
+  }
+  finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 const run = (cmd, args, opts) => execFileSync(cmd, args, { stdio: 'inherit', ...opts })
@@ -88,7 +150,22 @@ export async function main(argv = process.argv.slice(2)) {
   const listSource = values.list ?? releaseListUrl(ref)
   const repo = values.repo ?? `https://github.com/${PUBLIC_REPO}.git`
 
-  const published = await readList(listSource)
+  const listBytes = await readSource(listSource)
+  if (!listBytes) throw new Error(`no list at ${listSource}`)
+  const published = JSON.parse(listBytes.toString('utf8'))
+  const bundleSource = `${listSource}.sigstore.json`
+  const signature = checkListSignature({ listBytes, bundleBytes: await readSource(bundleSource), ref })
+  if (signature.status === 'failed') {
+    console.error(`\nrebuild-verifier: the signature in ${bundleSource} does not verify for ${ref}: ${signature.reason}`)
+    console.error('rebuild-verifier: that list is not a published build; nothing was rebuilt.')
+    return 1
+  }
+  const unverified = signature.status === 'unverified'
+    ? `The list compared with is UNVERIFIED (${signature.reason}): a match shows this build equals that list, not that the project published it.`
+    : null
+  console.log(unverified
+    ? `rebuild-verifier: ${unverified}`
+    : `rebuild-verifier: ${listSource} is signed by ${ref.startsWith(TAG_PREFIX) ? `${PUBLISH_WORKFLOW}@refs/tags/${ref}` : `${PUBLISH_WORKFLOW} at a ${TAG_PREFIX}* tag`}.`)
   const dir = mkdtempSync(join(tmpdir(), 'alexandria-verifier-rebuild-'))
   try {
     const rebuilt = cleanBuild({ repo, ref, dir, origin })
@@ -96,9 +173,11 @@ export async function main(argv = process.argv.slice(2)) {
     if (diffs.length) {
       console.error(`\nrebuild-verifier: ${ref} rebuilt differently from ${listSource}:`)
       for (const line of diffs) console.error(`  ${line}`)
+      if (unverified) console.error(`rebuild-verifier: ${unverified}`)
       return 1
     }
     console.log(`\nrebuild-verifier: ${ref} rebuilt the same ${Object.keys(rebuilt.files).length} files as ${listSource} (commit ${rebuilt.commit}, verifier ${rebuilt.verifierVersion}).`)
+    console.log(unverified ? `rebuild-verifier: ${unverified}` : 'rebuild-verifier: the list compared with is signed by the publish workflow.')
     return 0
   }
   finally {
