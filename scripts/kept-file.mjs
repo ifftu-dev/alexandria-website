@@ -18,10 +18,11 @@
  * by hash at the top of the head (keptFilePolicy). Anything left that would be
  * fetched fails the build.
  */
-import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join, posix } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { FILE_LIST } from './build-files.mjs'
+import { sha256 } from './sha256.mjs'
 import { STAMP_FILE } from './fetch-verifier.mjs'
 import { KEPT_FILE_DIR, KEPT_FILE_NAME, VERIFIER_OUT_DIR, inlineScriptHashes, keptFilePolicy } from './site-target.mjs'
 import { EMBEDDED_ID } from '../verify-site/kept/embedded.ts'
@@ -36,8 +37,6 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json',
 }
-
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 
 /** Script text that cannot end its own element or switch the parser's script states. */
 function scriptText(code, name) {
@@ -115,19 +114,19 @@ export function assembleKeptFile({ html, htmlDir = '.', readAsset, verifierFiles
  */
 export function verifierFromSiteBuild({ distDir, stampFile = STAMP_FILE }) {
   let list
-  try { list = JSON.parse(readFileSync(join(distDir, 'build-files.json'), 'utf8')) }
-  catch { throw new Error(`no ${join(distDir, 'build-files.json')}: build the verifier site first (npm run generate:verifier)`) }
+  try { list = JSON.parse(readFileSync(join(distDir, FILE_LIST), 'utf8')) }
+  catch { throw new Error(`no ${join(distDir, FILE_LIST)}: build the verifier site first (npm run generate:verifier)`) }
   const stamp = JSON.parse(readFileSync(stampFile, 'utf8'))
-  if (list.commit !== stamp.commit) throw new Error(`build-files.json is for ${list.commit}, verifier.build.json for ${stamp.commit}; rebuild the verifier site`)
+  if (list.commit !== stamp.commit) throw new Error(`${FILE_LIST} is for ${list.commit}, verifier.build.json for ${stamp.commit}; rebuild the verifier site`)
   const files = {}
   for (const name of VERIFIER_FILES) {
     const bytes = readFileSync(join(distDir, 'verifier', name))
     const hash = sha256(bytes)
-    if (list.files[`verifier/${name}`] !== hash) throw new Error(`verifier/${name} does not match build-files.json`)
+    if (list.files[`verifier/${name}`] !== hash) throw new Error(`verifier/${name} does not match ${FILE_LIST}`)
     if (stamp.files[name] !== hash) throw new Error(`verifier/${name} does not match verifier.build.json`)
     files[name] = bytes
   }
-  return { files, listHash: sha256(readFileSync(join(distDir, 'build-files.json'))) }
+  return { files, listHash: sha256(readFileSync(join(distDir, FILE_LIST))) }
 }
 
 export async function buildKeptFile({ root = ROOT } = {}) {

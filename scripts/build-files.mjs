@@ -26,11 +26,11 @@
  * Sigstore bundle, which are written after it. Serialized with two-space
  * indentation and a trailing newline, so equal lists are equal bytes.
  */
-import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { STAMP_FILE } from './fetch-verifier.mjs'
+import { sha256 } from './sha256.mjs'
 import { siteTarget } from './site-target.mjs'
 
 export const FILE_LIST = 'build-files.json'
@@ -51,7 +51,7 @@ export function buildFileList({ dir, commit, verifierVersion }) {
     .map(file => relative(dir, file).split(sep).join('/'))
     .filter(path => !UNLISTED.has(path))
     .sort(byCodeUnit)
-  const files = Object.fromEntries(paths.map(path => [path, createHash('sha256').update(readFileSync(join(dir, path))).digest('hex')]))
+  const files = Object.fromEntries(paths.map(path => [path, sha256(readFileSync(join(dir, path)))]))
   return { format: FILE_LIST_FORMAT, commit, verifierVersion, files }
 }
 

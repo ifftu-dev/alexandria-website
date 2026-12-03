@@ -38,13 +38,13 @@
  * signature check, which needs the real release.
  */
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { FILE_LIST, FILE_LIST_BUNDLE, FILE_LIST_FORMAT } from './build-files.mjs'
+import { sha256 } from './sha256.mjs'
 import { inlineScriptHashes, verifierHeaders } from './site-target.mjs'
 
 export const TAG_PREFIX = 'verify-v'
@@ -54,8 +54,6 @@ const HOST_CONFIG = new Set(['_headers', '_redirects'])
 const PAGE_PATH = 'verify'
 const PAGE_FILE = 'verify.html'
 const MAX_FILES = 2000
-
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 
 /** The newest published `verify-v*` release, or null. */
 export function currentRelease(releases) {

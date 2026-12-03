@@ -21,13 +21,13 @@
  * Runs before `nuxt generate` (package.json). Any failure exits non-zero, so a
  * placeholder pin, a missing asset or a checksum mismatch stops the build.
  */
-import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { cpSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { VERIFIER_FILES } from '../composables/useVerifierModule.ts'
+import { sha256 } from './sha256.mjs'
 
 export const REPO = 'ifftu-dev/alexandria'
 export const ENV_ARCHIVE = 'ALEXANDRIA_VERIFY_WASM_ARCHIVE'
@@ -56,10 +56,6 @@ export function readPin(file = PIN_FILE) {
   return { version, sha256 }
 }
 
-export function sha256Of(file) {
-  return createHash('sha256').update(readFileSync(file)).digest('hex')
-}
-
 /** The digest in a `sha256sum`-style file: a bare hex digest or `<hex>  <name>`. */
 export function readChecksumFile(file) {
   let text
@@ -72,7 +68,7 @@ export function readChecksumFile(file) {
 
 /** Check, list, extract and install. Throws before touching `outDir` on any problem. */
 export function installArchive({ archive, expected, outDir = OUT_DIR }) {
-  const actual = sha256Of(archive)
+  const actual = sha256(readFileSync(archive))
   if (actual !== expected) {
     throw new Error(`checksum mismatch for ${archive}: expected ${expected}, got ${actual}`)
   }
@@ -122,7 +118,7 @@ export function installArchive({ archive, expected, outDir = OUT_DIR }) {
  * SHA-256 of each file the page runs (VERIFIER_FILES), read from the installed copy.
  */
 export function buildStamp({ dir = OUT_DIR, version, commit }) {
-  const files = Object.fromEntries(VERIFIER_FILES.map(name => [name, sha256Of(join(dir, name))]))
+  const files = Object.fromEntries(VERIFIER_FILES.map(name => [name, sha256(readFileSync(join(dir, name)))]))
   return { version, commit, files }
 }
 
