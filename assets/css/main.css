@@ -610,7 +610,7 @@ svg { flex-shrink: 0; }
 .hero-centered .hero-cta { justify-content: center; }
 
 .shelf { margin-top: calc(-1 * clamp(96px, 14vw, 168px)); position: relative; z-index: 5; }
-.shelf-window { border-radius: 14px; box-shadow: var(--shadow-hero); overflow: hidden; }
+.shelf-window { border-radius: 18px; box-shadow: var(--shadow-hero); overflow: hidden; }
 @media (max-width: 600px) { .shelf-window { border-radius: 11px; } }
 .shelf-cap {
   /* The evidence band's top border was landing 0px under this line — the caption
@@ -845,22 +845,6 @@ svg { flex-shrink: 0; }
 .score-l { font-size: 11.5px; color: rgb(var(--color-muted-foreground)); }
 .score-l b { color: rgb(var(--color-ok)); font-weight: 700; }
 
-/* skill graph */
-.graph-body svg { display: block; width: 100%; height: auto; }
-.graph-body line { stroke: rgb(var(--color-muted-foreground) / 0.4); stroke-width: 1.5; }
-.graph-body circle { fill: rgb(var(--color-card)); stroke: rgb(var(--color-muted-foreground) / 0.55); stroke-width: 1.5; }
-.graph-body circle.done { fill: rgb(var(--tint)); stroke: none; }
-.graph-body circle.now { fill: rgb(var(--tint) / 0.22); stroke: rgb(var(--tint)); stroke-width: 2; }
-.graph-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
-.graph-key span { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: rgb(var(--color-muted-foreground)); }
-.graph-key i {
-  width: 8px; height: 8px; border-radius: 50%;
-  border: 1.5px solid rgb(var(--color-muted-foreground) / 0.55);
-  display: block;
-}
-.graph-key i.done { background: rgb(var(--tint)); border-color: transparent; }
-.graph-key i.now { background: rgb(var(--tint) / 0.22); border-color: rgb(var(--tint)); }
-
 /* credential + sync */
 .cred-row { display: flex; align-items: center; gap: 9px; }
 .cred-seal {
@@ -1004,63 +988,6 @@ svg { flex-shrink: 0; }
    actually meant to read. */
 @media (max-width: 600px) {
   .e-cand-k, .i-fig-s, .pv-keep, .pv-c-k, .t-panel-n, .w-src, .gap-src { font-size: 11.5px; }
-}
-
-/* ─── Skill graph ──────────────────────────────────────
-   Also lifted out of a scoped block. It was the last per-component stylesheet
-   still blocking a first paint — 1.5 KB costing a full round trip on the one
-   page that uses it. Carried in the shared sheet it costs the other pages
-   nothing they were not already downloading. */
-.graph-canvas {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, rgb(var(--app-foreground, var(--color-foreground))) 3%, transparent);
-}
-.graph-canvas canvas { display: block; width: 100%; height: 100%; }
-
-.graph-expand {
-  position: absolute;
-  inset-inline-end: 0.375rem;
-  top: 0.375rem;
-  display: grid;
-  place-items: center;
-  padding: 0.25rem;
-  border-radius: 0.375rem;
-  color: rgb(var(--app-muted-foreground, var(--color-muted-foreground)));
-  background: color-mix(in srgb, rgb(var(--app-muted, var(--color-muted))) 88%, transparent);
-  backdrop-filter: blur(2px);
-}
-.graph-expand svg { width: 0.875rem; height: 0.875rem; }
-
-.graph-legend {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  margin-top: 0.5rem;
-  font-size: 10px;
-  color: rgb(var(--app-muted-foreground, var(--color-muted-foreground)));
-}
-.graph-legend span { display: inline-flex; align-items: center; gap: 0.25rem; }
-.graph-legend i { width: 8px; height: 8px; border-radius: 50%; display: block; }
-.graph-legend i.is-earned { background: #22c55e; }
-.graph-legend i.is-available { background: #eab308; }
-.graph-legend i.is-locked { width: 6px; height: 6px; background: rgba(100, 116, 139, 0.4); }
-
-.graph-progress {
-  margin: 0.25rem 0 0;
-  text-align: center;
-  font-size: 10px;
-  color: rgb(var(--app-muted-foreground, var(--color-muted-foreground)));
-}
-
-@media (max-width: 600px) {
-  /* The replica copies the app's type scale, which is calibrated for a native
-     window rather than a phone browser. This one caption is meant to be read. */
-  .graph-progress { font-size: 11.5px; }
 }
 
 /* ─── Long-form article ────────────────────────────────
@@ -1705,39 +1632,145 @@ svg { flex-shrink: 0; }
 .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 28px; }
 @media (max-width: 460px) { .cta-row .btn, .cta-row .btn-ghost { width: 100%; justify-content: center; } }
 
+/* The app's own faces for its replica, from the app's bundled files cut to
+   Latin (41 KB and 14 KB). Named apart from the real families so a visitor's
+   locally installed Inter cannot stand in for a different cut. A face downloads
+   only when text uses it, so the other pages never fetch them. `swap` rather
+   than `optional`: the replica is below the fold, so the swap is not a
+   visible shift, and with `optional` a first visit would usually keep the
+   fallback. */
+@font-face {
+  font-family: 'Inter App';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../fonts/inter-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono App';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 800;
+  src: url('../fonts/jetbrains-mono-latin.woff2') format('woff2');
+}
+
 /* ─── App replica palette ──────────────────────────────
-   Copied verbatim from the app's own src/assets/css/main.css so the window
-   in the hero is the product's palette, not an approximation of it. These
-   live here rather than in the component because scoped styles cannot key
-   off `.dark` on <html>. */
+   Copied verbatim from the app's own src/assets/css/main.css (`:root` and
+   `.dark`), so the window on the home page is the product's palette, not an
+   approximation of it. These live here rather than in the component because
+   scoped styles cannot key off `.dark` on <html>. */
 .app-replica {
-  --app-background: 247 246 243;
-  --app-foreground: 23 25 35;
-  --app-muted: 233 231 226;
-  --app-muted-foreground: 75 85 99;
-  --app-card: 255 255 255;
-  --app-border: 209 211 216;
-  --app-primary: 79 70 229;
-  --app-primary-foreground: 255 255 255;
-  --app-success: 34 197 94;
-  --app-warning: 245 158 11;
-  --app-governance: 180 83 9;
-  --app-seal-b: 244 114 182;
-  --app-verified: 21 128 61;
-  --app-gov-text: 180 83 9;
+  --app-background: rgb(247, 246, 243);
+  --app-foreground: rgb(23, 25, 35);
+  --app-muted: rgb(233, 231, 226);
+  --app-muted-foreground: rgb(75, 85, 99);
+  --app-card: rgb(255, 255, 255);
+  --app-card-foreground: rgb(23, 25, 35);
+  --app-border: rgb(209, 211, 216);
+  --app-input: rgb(209, 211, 216);
+  --app-ring: rgb(99, 102, 241);
+  --app-primary: rgb(79, 70, 229);
+  --app-primary-foreground: rgb(255, 255, 255);
+  --app-primary-hover: rgb(67, 56, 202);
+  --app-secondary: rgb(233, 231, 226);
+  --app-secondary-foreground: rgb(23, 25, 35);
+  --app-accent: rgb(79, 70, 229);
+  --app-accent-foreground: rgb(255, 255, 255);
+  --app-success: rgb(34, 197, 94);
+  --app-success-foreground: rgb(255, 255, 255);
+  --app-warning: rgb(245, 158, 11);
+  --app-warning-foreground: rgb(255, 255, 255);
+  --app-error: rgb(220, 38, 38);
+  --app-error-foreground: rgb(255, 255, 255);
+  --app-destructive: rgb(220, 38, 38);
+  --app-status-active: rgb(34, 197, 94);
+  --app-status-online: rgb(34, 197, 94);
+  --app-status-starting: rgb(245, 158, 11);
+  --app-status-offline: rgb(220, 38, 38);
+  --app-status-foreground: rgb(255, 255, 255);
+  --app-governance: rgb(180, 83, 9);
+  --app-governance-foreground: rgb(255, 255, 255);
+  --app-governance-hover: rgb(146, 64, 14);
+  --app-governance-muted: rgb(254, 243, 199);
+  --app-governance-dark: rgb(120, 53, 15);
+  --mode-instructor-accent: rgb(180, 83, 9);
+  --mode-guardian-accent: rgb(13, 148, 136);
+  --atlas-field-0: #5561be;
+  --atlas-field-1: #ad5b23;
+  --atlas-field-2: #26776d;
+  --atlas-field-3: #92609f;
+  --atlas-field-4: #9e4860;
+  --atlas-field-5: #497598;
+  --atlas-field-6: #72702d;
+  --atlas-field-7: #8b6049;
+  --atlas-field-8: #3d7a3a;
+  --radius: 0.5rem;
+  --radius-sm: 0.375rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.06), 0 1px 3px 0 rgb(0 0 0 / 0.04);
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.12), 0 1px 2px -1px rgb(0 0 0 / 0.08);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.08);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.12), 0 4px 6px -4px rgb(0 0 0 / 0.08);
+  --font-app: 'Inter App', var(--font-sans);
+  --font-app-mono: 'JetBrains Mono App', var(--font-mono);
+  --font-app-greeting: 'Libre Baskerville', 'DM Serif Display', Georgia, serif;
+  --pw-page: var(--app-background);
+  --pw-bg: var(--app-background);
+  --pw-card: var(--app-card);
+  --pw-fg: var(--app-foreground);
+  --pw-border: var(--app-border);
+  --pw-primary: var(--app-primary);
 }
 
 .dark .app-replica {
-  --app-background: 17 24 39;
-  --app-foreground: 249 250 251;
-  --app-muted: 31 41 55;
-  --app-muted-foreground: 156 163 175;
-  --app-card: 31 41 55;
-  --app-border: 55 65 81;
-  --app-primary: 129 140 248;
-  --app-primary-foreground: 17 24 39;
-  --app-verified: 74 222 128;
-  --app-gov-text: 251 191 36;
+  color-scheme: dark;
+  --app-background: rgb(17, 24, 39);
+  --app-foreground: rgb(249, 250, 251);
+  --app-muted: rgb(31, 41, 55);
+  --app-muted-foreground: rgb(156, 163, 175);
+  --app-card: rgb(31, 41, 55);
+  --app-card-foreground: rgb(249, 250, 251);
+  --app-border: rgb(55, 65, 81);
+  --app-input: rgb(55, 65, 81);
+  --app-ring: rgb(129, 140, 248);
+  --app-primary: rgb(129, 140, 248);
+  --app-primary-foreground: rgb(17, 24, 39);
+  --app-primary-hover: rgb(165, 180, 252);
+  --app-secondary: rgb(55, 65, 81);
+  --app-secondary-foreground: rgb(249, 250, 251);
+  --app-accent: rgb(129, 140, 248);
+  --app-accent-foreground: rgb(17, 24, 39);
+  --app-success: rgb(34, 197, 94);
+  --app-success-foreground: rgb(255, 255, 255);
+  --app-warning: rgb(245, 158, 11);
+  --app-warning-foreground: rgb(255, 255, 255);
+  --app-error: rgb(220, 38, 38);
+  --app-error-foreground: rgb(255, 255, 255);
+  --app-destructive: rgb(220, 38, 38);
+  --app-status-active: rgb(34, 197, 94);
+  --app-status-online: rgb(34, 197, 94);
+  --app-status-starting: rgb(245, 158, 11);
+  --app-status-offline: rgb(220, 38, 38);
+  --app-status-foreground: rgb(255, 255, 255);
+  --app-governance: rgb(245, 158, 11);
+  --app-governance-foreground: rgb(17, 24, 39);
+  --app-governance-hover: rgb(252, 191, 73);
+  --app-governance-muted: rgb(69, 46, 7);
+  --app-governance-dark: rgb(253, 224, 71);
+  --atlas-field-0: #a7b0ff;
+  --atlas-field-1: #edac78;
+  --atlas-field-2: #7dc7b7;
+  --atlas-field-3: #cea4db;
+  --atlas-field-4: #e99eb4;
+  --atlas-field-5: #92bbdf;
+  --atlas-field-6: #c6c885;
+  --atlas-field-7: #d3b09a;
+  --atlas-field-8: #9fcf92;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.5), 0 1px 2px -1px rgb(0 0 0 / 0.5);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.5);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
 }
 
 /* ─── Cloud console replica palette ────────────────────

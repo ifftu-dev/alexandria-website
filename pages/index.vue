@@ -84,9 +84,9 @@ const waitlist = useWaitlist()
       </div>
       <p class="shelf-cap">
         <StatusChip state="sample" label="Replica · invented data" />
-        The app’s actual layout, rebuilt for this page — press <b>/</b> for search, or open
-        <b>Skills &amp; Credentials</b>. The people and credentials in it are made up, and the
-        verify button here is a depiction.
+        The app’s screens, rebuilt from its own code. Open the full view to scroll and use
+        them, or press <b>/</b> inside it to search. The people, courses and credentials are
+        invented, and the verification checks in it are a depiction.
         <NuxtLink to="/verify" class="plausible-event-name=Nav-Verify">Check a real one instead ›</NuxtLink>
       </p>
     </div>
