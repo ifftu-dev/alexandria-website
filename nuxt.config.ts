@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { NuxtPage } from 'nuxt/schema'
 import { SITE_ORIGIN, VERIFIER_PUBLIC_DIR, VERIFY_PATH, siteTarget, stageVerifierPublic } from './scripts/site-target.mjs'
+import { THEME_SCRIPT } from './utils/themeScript'
 
 // Content security policy, one per page.
 //
@@ -206,16 +207,10 @@ export default defineNuxtConfig({
       ],
       script: [
         {
-          // Runs before first paint so the theme is right on the first frame.
-          // The announcement is a fixed-position toast now, so it no longer
-          // needs hiding here to avoid moving the page.
-          // Unset means `system`, and the test is for LIGHT rather than dark on
-          // purpose: `prefers-color-scheme` has a third state, `no-preference`,
-          // and asking "is it light?" makes dark the answer for both dark and
-          // no-preference. Keep this in step with `getSystemTheme` in
-          // composables/useTheme.ts — the two encode the same rule in different
-          // languages, and only this one runs before first paint.
-          innerHTML: `(function(){try{var d=document.documentElement;var t=localStorage.getItem('alexandria-theme')||'system';if(t==='dark'||(t==='system'&&!matchMedia('(prefers-color-scheme:light)').matches))d.classList.add('dark')}catch(e){}})()`,
+          // The pre-paint theme script (utils/themeScript.ts). The announcement
+          // is a fixed-position toast now, so it no longer needs hiding here to
+          // avoid moving the page.
+          innerHTML: THEME_SCRIPT,
           type: 'text/javascript',
         },
       ],
