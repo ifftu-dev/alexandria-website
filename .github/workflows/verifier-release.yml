@@ -1,0 +1,26 @@
+name: Verifier release
+
+# Weekly: fail when the app repository has released a newer browser build of
+# the verifier than verifier.pin.json pins. The failed run is the report; the
+# step summary names the release to pin. See docs/deployment.md.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Pinned verifier is the latest release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: ".nvmrc"
+      - name: Compare the pin with the app repository's releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/check-verifier-release.mjs

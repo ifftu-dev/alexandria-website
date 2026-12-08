@@ -73,7 +73,7 @@ const waitlist = useWaitlist()
           <button type="button" class="btn btn-lg plausible-event-name=EarlyAccess" @click="waitlist.open()">
             Join the waiting list
           </button>
-          <NuxtLink to="/verify" class="plausible-event-name=Nav-Verify btn-ghost">Verify a credential</NuxtLink>
+          <NuxtLink :to="VERIFY_PATH" external class="plausible-event-name=Nav-Verify btn-ghost">Verify a credential</NuxtLink>
         </div>
       </div>
     </section>
@@ -88,7 +88,7 @@ const waitlist = useWaitlist()
         The app’s screens, rebuilt from its own code. Open the full view to scroll and use
         them, or press <b>/</b> inside it to search. The people, courses and credentials are
         invented, and the verification checks in it are a depiction.
-        <NuxtLink to="/verify" class="plausible-event-name=Nav-Verify">Check a real one instead ›</NuxtLink>
+        <NuxtLink :to="VERIFY_PATH" external class="plausible-event-name=Nav-Verify">Check a real one instead ›</NuxtLink>
       </p>
     </div>
 
@@ -281,7 +281,7 @@ const waitlist = useWaitlist()
       <p class="eyebrow">Check for yourself</p>
       <h2 class="h-sec">Nothing here asks to be taken on faith.</h2>
       <div class="trust-strip">
-        <NuxtLink to="/verify" class="trust-item plausible-event-name=Nav-Verify">
+        <NuxtLink :to="VERIFY_PATH" external class="trust-item plausible-event-name=Nav-Verify">
           <b>Verify a credential</b><span>Checked in your browser, no account</span>
         </NuxtLink>
         <NuxtLink to="/technology" class="plausible-event-name=Nav-Technology trust-item">
