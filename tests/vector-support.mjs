@@ -8,11 +8,10 @@
  * reads the app repository's own directory instead, to check the copy has not
  * fallen behind.
  */
-import { createHash, createPrivateKey, sign } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { deflateRawSync, gzipSync } from 'node:zlib'
+import { deflateRawSync } from 'node:zlib'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const VECTORS = process.env.ALEXANDRIA_VERIFY_VECTORS || join(ROOT, 'tests/fixtures/vectors')
@@ -59,93 +58,23 @@ export const shareFragment = file => `v1.${deflateRawSync(Buffer.from(typeof fil
 /** The TXT value an organisation publishes for a descriptor (org::txt_value in the app). */
 export const txtValue = descriptor => [`v=alexandria-org1; name=${descriptor.name}`, ...descriptor.keys.map(k => `key=${k}`)].join('; ')
 
-// ---------------------------------------------------------------------------
-// Signed status lists for a credential vector's store
-// ---------------------------------------------------------------------------
-//
-// A credential vector supplies its status lists as a `store`, which the
-// reference test hands the verifier directly. The browser build takes no
-// store: the only status evidence it reads is a bundle's signed lists. So a
-// vector with lists in its store goes in as a format 2.0 bundle holding the
-// unchanged credential and those lists, signed by the vector's issuer key.
-// The vector keys are derived from a label and published on purpose
-// (crates/alexandria-verify/tests/vectors.rs, `key`).
 
-/** JCS (RFC 8785) for the plain JSON the vectors hold. */
-export function canonicalize(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value)
-  if (Array.isArray(value)) return `[${value.map(canonicalize).join(',')}]`
-  const keys = Object.keys(value).filter(k => value[k] !== undefined).sort()
-  return `{${keys.map(k => `${JSON.stringify(k)}:${canonicalize(value[k])}`).join(',')}}`
-}
+// The app signed these copies of the vector store's status bitmaps. Browser
+// verification reads the signed lists carried in the bundle.
+const signedStatusLists = JSON.parse(readFileSync(join(ROOT, 'tests/fixtures/vectors/signed-status-lists.json'), 'utf8'))
 
-const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-function base58(bytes) {
-  let n = BigInt(`0x${Buffer.from(bytes).toString('hex') || '0'}`)
-  let out = ''
-  while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n }
-  for (const b of bytes) { if (b !== 0) break; out = `1${out}` }
-  return out
-}
-
-/** The vectors' deterministic key: the label's bytes repeated to 32. */
-function vectorKey(label) {
-  const seed = Buffer.alloc(32)
-  for (let i = 0; i < 32; i++) seed[i] = label.charCodeAt(i % label.length)
-  return createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]), format: 'der', type: 'pkcs8' })
-}
-
-/** Sign `document` with eddsa-jcs-2022 as `did`, the way the app signs a credential. */
-export function signDataIntegrity(document, label, did, created) {
-  const config = {
-    '@context': document['@context'],
-    type: 'DataIntegrityProof',
-    cryptosuite: 'eddsa-jcs-2022',
-    created,
-    verificationMethod: `${did}#${did.slice('did:key:'.length)}`,
-    proofPurpose: 'assertionMethod',
+export function inputFor(name, v) {
+  if (!Object.keys(v.store?.statusLists ?? {}).length) {
+    return { input: JSON.stringify(v.credential), statusValidFrom: undefined }
   }
-  const { proof: _ignored, ...unsigned } = document
-  const sha = text => createHash('sha256').update(text, 'utf8').digest()
-  const hashData = Buffer.concat([sha(canonicalize(config)), sha(canonicalize(unsigned))])
-  const { '@context': _context, ...proof } = config
-  return { ...unsigned, proof: { ...proof, proofValue: `z${base58(sign(null, hashData, vectorKey(label)))}` } }
-}
-
-const MIN_BITS = 131072
-const LISTS_SIGNED = '2026-05-20T00:00:00Z'
-
-/** The store's hex bitstring as a signed BitstringStatusListCredential. */
-function signedList(id, purpose, hex, issuer) {
-  const bits = Buffer.alloc(MIN_BITS / 8)
-  Buffer.from(hex, 'hex').copy(bits)
-  return signDataIntegrity({
-    '@context': ['https://www.w3.org/ns/credentials/v2'],
-    id,
-    type: ['VerifiableCredential', 'BitstringStatusListCredential'],
-    issuer,
-    validFrom: LISTS_SIGNED,
-    credentialSubject: { id: `${id}#list`, type: 'BitstringStatusList', statusPurpose: purpose, encodedList: `u${gzipSync(bits).toString('base64url')}` },
-  }, 'vector-issuer', issuer, LISTS_SIGNED)
-}
-
-/**
- * What the browser build is given for a credential vector: the bare credential
- * when its store holds no status lists, else a bundle with them signed. Also
- * the status date such a bundle adds to the expected result.
- */
-export function inputFor(v) {
-  const lists = Object.entries(v.store?.statusLists ?? {})
-  if (!lists.length) return { input: JSON.stringify(v.credential), statusValidFrom: undefined }
-  const issuer = typeof v.credential.issuer === 'string' ? v.credential.issuer : v.credential.issuer.id
-  const entries = [v.credential.credentialStatus].flat()
-  const purposeOf = id => entries.find(e => e.statusListCredential === id)?.statusPurpose
+  const lists = signedStatusLists[name]
+  if (!lists) throw new Error(`Missing signed status lists for ${name}`)
   return {
     input: JSON.stringify({
       format_version: 'alexandria-credential-bundle/2.0',
       credentials: [v.credential],
-      status_list_credentials: lists.map(([id, hex]) => signedList(id, purposeOf(id), hex, issuer)),
+      status_list_credentials: lists,
     }),
-    statusValidFrom: LISTS_SIGNED,
+    statusValidFrom: lists[0].validFrom,
   }
 }

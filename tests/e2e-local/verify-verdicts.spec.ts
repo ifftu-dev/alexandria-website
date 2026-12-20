@@ -35,7 +35,7 @@ function expectOnlyOwnRequests(requests: Recorded[], origin: string, secrets: st
 
 /** Long, distinctive pieces of a share: the fragment itself and each proof value in it. */
 function secretsOf(fragment: string, file: unknown): string[] {
-  const proofs = JSON.stringify(file).match(/"proofValue":"(z[1-9A-HJ-NP-Za-km-z]+)"/g) ?? []
+  const proofs = JSON.stringify(file).match(/"proofValue":"([zu][A-Za-z0-9_-]+)"/g) ?? []
   return [fragment, fragment.slice(3, 60), ...proofs.map(p => p.slice(14, 60))]
 }
 
@@ -49,10 +49,10 @@ async function openShare(page: Page, file: unknown) {
 }
 
 test('a share link shows Valid and leaves the address without the data', async ({ page, baseURL }) => {
-  const { bundle } = vector('bundles/01-signed-lists-clear')
+  const { bundle } = vector('bundles/01-signed-list-clear')
   const { fragment, requests } = await openShare(page, bundle)
   await expect(page.locator('.vb-verdict')).toHaveText(/✓\s*Valid/)
-  await expect(page.getByText('Issuer’s status as of May 10, 2026', { exact: true })).toBeVisible()
+  await expect(page.getByText('Issuer’s status as of May 15, 2026', { exact: true })).toBeVisible()
   await expect(page.getByText(/From the share link you opened/)).toBeVisible()
   expect(page.url()).toBe(`${baseURL}/verify`)
   expect(await page.evaluate(() => location.hash)).toBe('')
@@ -79,7 +79,7 @@ test('a bare credential naming status lists shows Can’t confirm yet', async ({
   await expect(page.getByText('Status information is missing.', { exact: true })).toBeVisible()
   await expect(page.getByText('Ask the holder for a new share link.', { exact: true })).toBeVisible()
   await page.waitForLoadState('networkidle')
-  expectOnlyOwnRequests(requests, new URL(baseURL!).origin, [credential.proof.proofValue.slice(0, 40)])
+  expectOnlyOwnRequests(requests, new URL(baseURL!).origin, secretsOf(shareFragment(credential), credential))
 })
 
 test('a credential naming an organization asks only the resolver, for the name alone', async ({ page, baseURL }) => {

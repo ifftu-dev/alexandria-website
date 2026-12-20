@@ -24,7 +24,7 @@ test('a share link reaches a verdict with no policy violation and no other origi
   const violations = await watchViolations(page)
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))
-  const { bundle } = vector('bundles/01-signed-lists-clear')
+  const { bundle } = vector('bundles/01-signed-list-clear')
 
   const response = await page.goto(`/verify#${shareFragment(bundle)}`)
   const csp = (await response?.allHeaders())?.['content-security-policy'] ?? ''

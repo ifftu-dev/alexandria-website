@@ -124,7 +124,7 @@ test('lookups for several organisations run in parallel', { skip }, async () => 
 })
 
 test('a share link, its fragment and a refused input', { skip }, async () => {
-  const v = vector('bundles/01-signed-lists-clear')
+  const v = vector('bundles/01-signed-list-clear')
   const fetch = async () => assert.fail('no lookup expected')
   const now = new Date(v.verificationTime)
   for (const input of [shareFragment(v.bundle), `https://alexandria.ifftu.dev/verify#${shareFragment(v.bundle)}`]) {

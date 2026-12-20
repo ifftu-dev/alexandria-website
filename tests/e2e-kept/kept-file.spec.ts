@@ -59,7 +59,7 @@ test('the file opens from disk and checks the sample, a share link and a pasted 
   await page.getByRole('button', { name: 'Alter it' }).click()
   await expect(page.locator('.vb-verdict')).toHaveText(/✕\s*Not valid/)
 
-  const { bundle } = vector('bundles/01-signed-lists-clear')
+  const { bundle } = vector('bundles/01-signed-list-clear')
   const fragment = shareFragment(bundle)
   await page.goto(`${KEPT}#${fragment}`)
   await expect(page.locator('.vb-verdict')).toHaveText(/✓\s*Valid/)
@@ -77,11 +77,11 @@ test('the file opens from disk and checks the sample, a share link and a pasted 
 test('every credential vector reaches its reference decision in the file', async ({ page }) => {
   const requests = record(page)
   const all = vectors()
-  expect(all.length).toBe(31)
+  expect(all.length).toBe(35)
   for (const [name, v] of all) {
     if (NON_DEFAULT_POLICY.includes(name)) continue
     const decision = v.expect.acceptanceDecision as keyof typeof STATE
-    expect(await checkAt(page, inputFor(v).input, v.verificationTime), `${name}: ${v.description}`).toEqual([STATE[decision]])
+    expect(await checkAt(page, inputFor(name, v).input, v.verificationTime), `${name}: ${v.description}`).toEqual([STATE[decision]])
   }
   // Only a credential that names an organisation asks the resolver, and offline that fails.
   expect(outside(requests).every(url => url.startsWith(`${RESOLVER}/`))).toBe(true)
@@ -90,7 +90,7 @@ test('every credential vector reaches its reference decision in the file', async
 test('every bundle vector reaches its reference decision for each credential in the file', async ({ page }) => {
   const requests = record(page)
   const all = vectors('bundles')
-  expect(all.length).toBe(10)
+  expect(all.length).toBe(12)
   for (const [name, v] of all) {
     const want = (v.expect as { acceptanceDecision: keyof typeof STATE }[]).map(e => STATE[e.acceptanceDecision])
     expect(await checkAt(page, JSON.stringify(v.bundle), v.verificationTime), `${name}: ${v.description}`).toEqual(want)
@@ -101,11 +101,11 @@ test('every bundle vector reaches its reference decision for each credential in 
 test('the verifier inside the file gives the reference result for every vector, attestation included', async ({ page }) => {
   await page.goto(KEPT)
   const runs = [
-    ...vectors().map(([name, v]) => ({ kind: 'credential', name, v, input: inputFor(v), trust: null })),
+    ...vectors().map(([name, v]) => ({ kind: 'credential', name, v, input: inputFor(name, v), trust: null })),
     ...vectors('bundles').map(([name, v]) => ({ kind: 'bundle', name, v, input: { input: JSON.stringify(v.bundle), statusValidFrom: undefined }, trust: null })),
     ...vectors('attestation').map(([name, v]) => ({ kind: 'attestation', name, v, input: { input: JSON.stringify(v.credential), statusValidFrom: undefined }, trust: JSON.stringify(v.trust) })),
   ]
-  expect(runs.length).toBe(54)
+  expect(runs.length).toBe(60)
   // The same bytes the page loads: the data block, through a blob URL, under the file's policy.
   const outputs = await page.evaluate(async (calls) => {
     const block = JSON.parse(document.getElementById('alexandria-verifier-files')!.textContent!) as { files: Record<string, string> }
@@ -149,7 +149,7 @@ test('offline, a credential naming an organisation says the organisation was not
   await page.goto(`${KEPT}#${shareFragment(v.credential)}`)
   await expect(page.locator('.vb-verdict')).toHaveText(/✓\s*Valid/)
   const line = page.locator('.vb-prov')
-  await expect(line).toHaveText(/^Signed by did:key:\S+\. It names .+; that could not be checked\.$/)
+  await expect(line).toHaveText(/^Signed by did:peer:4\S+\. It names .+; that could not be checked\.$/)
   await expect(page.getByText(v.organisationDescriptor.name)).toHaveCount(0)
   await expect(page.getByText(/Issued by/)).toHaveCount(0)
   // The one request it tries is the lookup, and only for the name.

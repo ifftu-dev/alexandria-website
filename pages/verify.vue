@@ -121,9 +121,9 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
 
 /**
  * The sample is a copy of the `bundle` in the app repository's
- * `crates/alexandria-verify/tests/vectors/bundles/01-signed-lists-clear.json`:
- * a share file holding one credential and its issuer's revocation and
- * suspension lists, all signed with a test key published with the vectors.
+ * `crates/alexandria-verify/tests/vectors/bundles/01-signed-list-clear.json`:
+ * a share file holding one credential and a signed list for both revocation
+ * and suspension. The issuer document is carried once.
  */
 async function loadSample() {
   input.value = JSON.stringify(await verifySource.sample(), null, 2)
@@ -282,16 +282,16 @@ async function onPick(event: Event) {
         <ol class="v-steps">
           <li>
             <b>Who signed it, and that nothing changed since.</b>
-            An Alexandria issuer is a <span class="mono">did:key</span>, which carries its own public
-            key, so there is no key server to ask. The signature covers every field: change one value
-            and it no longer matches.
+            The issuer’s <span class="mono">did:peer:4</span> identifies a document carrying the
+            public keys. A share file includes that document once. The verifier checks both the
+            Ed25519 and ML-DSA-65 proofs against the issuer’s keys.
           </li>
           <li>
             <b>Whether the issuer still stands behind it.</b>
-            A share link or share file carries the issuer’s revocation and suspension lists, signed by
-            the issuer. The page checks each list is the issuer’s, then reads the credential’s entry.
-            A bare credential carries no lists, so the answer for one that names them is
-            “Can’t confirm yet”, never “Valid”.
+            A share link or share file carries signed status evidence. A combined list has a
+            separate bit for revocation and suspension. The page checks the issuer’s signature
+            before reading either bit. When needed status evidence is missing, the answer is
+            “Can’t confirm yet”.
           </li>
           <li>
             <b>Who stands behind it.</b>

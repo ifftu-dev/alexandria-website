@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
-import { inputFor, loadBrowserBuild, skipWithoutVerifier, signDataIntegrity, vectors } from './vector-support.mjs'
+import { inputFor, loadBrowserBuild, skipWithoutVerifier, vectors } from './vector-support.mjs'
 
 /**
  * The only exceptions. These two vectors set a policy other than the default,
@@ -23,20 +23,12 @@ before(async () => { if (!skip) verifier = await loadBrowserBuild() })
 
 const run = (input, now, trust = null) => JSON.parse(verifier.verify(input, now, null, trust)).credentials
 
-test('the helper signs a status list exactly as the app does', () => {
-  // Ed25519 is deterministic: re-signing a vector's list must give its proof.
-  const [[, bundle]] = vectors('bundles')
-  const list = bundle.bundle.status_list_credentials[0]
-  const resigned = signDataIntegrity(list, 'vector-issuer', list.issuer, list.proof.created)
-  assert.equal(resigned.proof.proofValue, list.proof.proofValue)
-})
-
 test('every credential vector gives the reference result', { skip }, () => {
   const all = vectors()
-  assert.equal(all.length, 31)
+  assert.equal(all.length, 35)
   const seen = []
   for (const [name, v] of all) {
-    const { input, statusValidFrom } = inputFor(v)
+    const { input, statusValidFrom } = inputFor(name, v)
     const [outcome] = run(input, v.verificationTime)
     const expected = { ...v.expect, ...(statusValidFrom ? { statusValidFrom } : {}) }
     if (NON_DEFAULT_POLICY.includes(name)) {
@@ -65,7 +57,7 @@ test('a credential that names status lists is pending when sent bare', { skip },
 
 test('every bundle vector gives the reference result for each credential', { skip }, () => {
   const all = vectors('bundles')
-  assert.equal(all.length, 10)
+  assert.equal(all.length, 12)
   for (const [name, v] of all) {
     const got = run(JSON.stringify(v.bundle), v.verificationTime).map(({ result: r }) => ({
       credentialId: r.credentialId,
