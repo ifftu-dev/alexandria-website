@@ -73,6 +73,16 @@ test('the module and stylesheet are inlined, and assets become data URLs', () =>
   assert.deepEqual(externalReferences(html), [])
 })
 
+test('the Vue SSR fallback renders the same comment without HTML parser syntax', () => {
+  const fallback = 'e.ssrRender=(e,t)=>t(`<!---->`)'
+  const html = assemble({ readAsset: path => Buffer.from(path.endsWith('.js') ? fallback : ASSETS[path]) })
+  const module = /<script type="module">(.*?)<\/script>/.exec(html)[1]
+  assert.doesNotMatch(module, /<!--/)
+  const target = {}
+  new Function('e', module)(target)
+  assert.equal(target.ssrRender(null, value => value), '<!---->')
+})
+
 test('the policy is the first thing in the head and names every inline script by hash', () => {
   const html = assemble()
   const meta = /<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)

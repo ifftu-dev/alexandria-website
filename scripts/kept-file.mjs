@@ -40,6 +40,9 @@ const MIME = {
 
 /** Script text that cannot end its own element or switch the parser's script states. */
 function scriptText(code, name) {
+  // Vue's bundled SSR fallback passes an empty comment to its renderer.
+  // Escape that literal before embedding the module and hashing the CSP.
+  code = code.replace(/(\.ssrRender=\([\w$]+,([\w$]+)\)=>\2\()`<!---->`(\))/g, '$1`\\x3c!---->`$3')
   if (/<!--/.test(code)) throw new Error(`${name} contains "<!--", which changes how the HTML parser reads an inline script`)
   return code.replace(/<\/script/gi, '<\\/script')
 }
