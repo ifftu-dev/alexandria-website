@@ -8,7 +8,7 @@
  *
  * Several things here are deliberately marked rather than asserted, because the
  * design brief described all of them in the present tense. On-chain anchoring
- * runs against preprod but does nothing in a build without a Blockfrost key.
+ * runs against preprod when a Cardano chain endpoint is configured.
  * The Sentinel panel is sample data — the shape of an integrity report, not a
  * reading taken from anyone. The music plugin has no grader. Practical-trade
  * review happens on the same node as the learner. And the organization side is
@@ -309,9 +309,9 @@ const platforms = [
       <h2 class="h-sec">What this does not do yet.</h2>
       <p class="p-sub t-limits">
         All of the above is built and shipping in the alpha, with four exceptions, all listed
-        here. On-chain anchoring is written and runs against the Cardano test network,
-        but a build does nothing with it until someone supplies their own Blockfrost key — so treat
-        it as in development. Practical-trade submissions are reviewed by an assessor on the same
+        here. On-chain anchoring is written and runs against the Cardano test network
+        when a Cardano chain endpoint is configured — so treat it as in development.
+        Practical-trade submissions are reviewed by an assessor on the same
         node; routing one to an assessor elsewhere is a later phase. The music plugin marks notes
         but does not yet produce a score a credential can be issued from. And the organization side
         — single sign-on, ATS delivery, bulk verification, the employer console — is finished and
