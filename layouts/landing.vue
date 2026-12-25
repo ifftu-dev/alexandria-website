@@ -109,7 +109,7 @@ const year = new Date().getFullYear()
         <nav class="nav-links" aria-label="Main">
           <NuxtLink to="/why-recognition" class="plausible-event-name=Nav-Recognition">Why recognition</NuxtLink>
           <NuxtLink to="/technology" class="plausible-event-name=Nav-Technology">Technology</NuxtLink>
-          <NuxtLink :to="VERIFY_PATH" external class="plausible-event-name=Nav-Verify">Verify</NuxtLink>
+          <NuxtLink :to="VERIFY_PATH" external no-prefetch class="plausible-event-name=Nav-Verify">Verify</NuxtLink>
           <NuxtLink to="/blog" class="plausible-event-name=Nav-Blog">Blog</NuxtLink>
           <NuxtLink to="/cloud" class="plausible-event-name=Nav-Cloud">Alexandria Cloud</NuxtLink>
         </nav>
@@ -167,6 +167,7 @@ const year = new Date().getFullYear()
                     v-if="'to' in item"
                     :to="item.to"
                     :external="'external' in item && item.external"
+                    :no-prefetch="'external' in item && item.external"
                     :class="['drawer-row', item.cls]"
                     @click="closeMobileMenu"
                   >
@@ -289,7 +290,7 @@ const year = new Date().getFullYear()
             <h2>Explore</h2>
             <ul>
               <li><NuxtLink to="/learners" class="plausible-event-name=Nav-Learners">Learners</NuxtLink></li>
-              <li><NuxtLink :to="VERIFY_PATH" external class="plausible-event-name=Nav-Verify">Verify a credential</NuxtLink></li>
+              <li><NuxtLink :to="VERIFY_PATH" external no-prefetch class="plausible-event-name=Nav-Verify">Verify a credential</NuxtLink></li>
               <li><NuxtLink to="/why-recognition" class="plausible-event-name=Nav-Recognition">Why recognition</NuxtLink></li>
               <li><NuxtLink to="/blog" class="plausible-event-name=Nav-Blog">Blog</NuxtLink></li>
               <li><NuxtLink to="/technology" class="plausible-event-name=Nav-Technology">Technology</NuxtLink></li>

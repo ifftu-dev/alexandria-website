@@ -60,3 +60,16 @@ test('the command palette reaches /verify with a full load', async ({ page }) =>
   await page.waitForLoadState('networkidle')
   expect(await page.evaluate(() => 'previousDocument' in window)).toBe(false)
 })
+
+test('links to /verify leave no Nuxt error in the console', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
+  page.on('pageerror', error => errors.push(String(error)))
+  for (const path of ['/', '/learners', '/technology', '/why-recognition', '/verify']) {
+    await page.goto(path)
+    await page.waitForLoadState('networkidle')
+    await page.locator('footer a[href="/verify"]').first().scrollIntoViewIfNeeded()
+    await page.waitForLoadState('networkidle')
+  }
+  expect(errors.filter(text => text.includes('NUXT_'))).toEqual([])
+})
