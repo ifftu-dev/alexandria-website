@@ -45,6 +45,14 @@ export function vectors(dir = '') {
 
 export const vector = name => JSON.parse(readFileSync(join(VECTORS, `${name}.json`), 'utf8'))
 
+/**
+ * The text of a file the app wrote (tests/fixtures/app-exports), byte for byte.
+ * They come from the app's own issue, revoke, share and export-all code, run at
+ * 2026-12-24T00:00:00Z on in-memory profiles whose keys are the repeated words
+ * `issuer` and `subject`; the keys secure nothing.
+ */
+export const appExport = name => readFileSync(join(ROOT, 'tests/fixtures/app-exports', `${name}.json`), 'utf8')
+
 /** Import the archive's glue and instantiate it from bytes, as Node cannot fetch file: URLs. */
 export async function loadBrowserBuild() {
   const glue = await import(pathToFileURL(join(VERIFIER_DIR, 'alexandria_verify_wasm.js')).href)

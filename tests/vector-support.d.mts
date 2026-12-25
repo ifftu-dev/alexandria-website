@@ -5,3 +5,4 @@ export function txtValue(descriptor: { name: string, keys: string[] }): string
 export function vector(name: string): any
 export function vectors(dir?: string): [string, any][]
 export function inputFor(name: string, v: unknown): { input: string, statusValidFrom: string | undefined }
+export function appExport(name: string): string

@@ -1,7 +1,7 @@
 import type { Page, Request } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 // Plain JS helpers shared with the Node tests (typed in vector-support.d.mts).
-import { shareFragment, txtValue, vector } from '../vector-support.mjs'
+import { appExport, shareFragment, txtValue, vector } from '../vector-support.mjs'
 
 /**
  * /verify in a browser, under the headers dist/_headers gives it: share links,
@@ -119,3 +119,20 @@ test('a share file with several credentials shows one row each and three counts'
   await expect(page.locator('.v-counts .cannot-confirm dd')).toHaveText('1')
   await expect(page.locator('.v-counts .not-valid dd')).toHaveText('0')
 })
+
+for (const [name, verdict] of [
+  ['share-valid', /✓\s*Valid/],
+  ['share-revoked', /✕\s*Not valid/],
+  ['share-status-missing', /\?\s*Can’t confirm yet/],
+] as const) {
+  test(`an app export opened as a file on a phone: ${name}`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    const requests = record(page)
+    await page.goto('/verify')
+    await page.locator('input[type=file]').setInputFiles({ name: `${name}.json`, mimeType: 'application/json', buffer: Buffer.from(appExport(name)) })
+    await expect(page.locator('.vb-verdict')).toHaveText(verdict)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    expectOnlyOwnRequests(requests, new URL(baseURL!).origin, secretsOf(shareFragment(appExport(name)), JSON.parse(appExport(name))))
+  })
+}
