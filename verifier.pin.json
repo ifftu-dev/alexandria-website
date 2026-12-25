@@ -1,5 +1,5 @@
 {
-  "//": "The browser build of the reference verifier that /verify loads. scripts/fetch-verifier.mjs downloads alexandria-verify-wasm-<version>.tar.gz from the ifftu-dev/alexandria release tagged v<version> and refuses it unless its sha256 matches. UNRELEASED is a placeholder until the first release carries the asset: production builds fail on it by design. See docs/deployment.md.",
-  "version": "UNRELEASED",
-  "sha256": "UNRELEASED"
+  "//": "The browser build of the reference verifier that /verify loads. scripts/fetch-verifier.mjs downloads alexandria-verify-wasm-<version>.tar.gz from the ifftu-dev/alexandria release tagged v<version> and refuses it unless its sha256 matches. The sha256 is the one in the release's own .sha256 asset. See docs/deployment.md.",
+  "version": "0.13.0-alpha",
+  "sha256": "06dddfaa195f2ed741c62743a64f800961c6fba99f7b45cc8a83190299d7194a"
 }
