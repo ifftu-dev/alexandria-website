@@ -51,10 +51,12 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "npm"
       - run: npm ci
+      # The preset is named because Nitro detects GitHub Actions before it looks
+      # at NETLIFY, and only the Netlify preset writes dist/_headers.
       - name: Build static output
         run: npm run generate
         env:
-          NETLIFY: "true"
+          NITRO_PRESET: netlify-static
       - name: Browser build over the vectors, organization lookup and copy
         run: npm test
       - name: Headers, analytics and verifier in dist/
