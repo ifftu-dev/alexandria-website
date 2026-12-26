@@ -29,7 +29,7 @@ test('every tagged event name is registered as a Plausible goal', () => {
 })
 
 test('the tagged-events Plausible script is configured', () => {
-  const config = read('nuxt.config.ts')
+  const config = read('app.vue')
   assert.match(config, /https:\/\/plausible\.io\/js\/script\.[^']*tagged-events/)
   assert.match(config, /'data-domain':\s*'alexandria\.ifftu\.dev'/)
 })

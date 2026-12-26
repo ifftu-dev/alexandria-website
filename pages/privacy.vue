@@ -13,7 +13,7 @@
  */
 definePageMeta({ layout: 'landing' })
 
-const UPDATED = 'November 3, 2026'
+const UPDATED = 'December 1, 2026'
 const CONTACT = 'pratyush@alexandria.ifftu.dev'
 const GITHUB = 'https://github.com/ifftu-dev/alexandria'
 
@@ -67,7 +67,7 @@ const received = [
   {
     t: 'This website',
     keep: 'Cookieless analytics only',
-    b: 'The site sets no cookies. It loads one thing from another origin: Plausible, a cookieless analytics service that counts page views, referrers, country, browser and device type without personal identifiers. Everything else, fonts included, is served from this domain. Your dark or light mode preference is stored in your own browser and never sent anywhere.',
+    b: 'The site sets no cookies. It loads one thing from another origin: Plausible, a cookieless analytics service that counts page views, referrers, country, browser and device type without personal identifiers. The verify page loads no analytics; when a credential checked there names an organization, it asks Cloudflare’s public DNS resolver for that organization’s domain record, and the resolver learns the domain, not the credential. Everything else, fonts included, is served from this domain. Your dark or light mode preference is stored in your own browser and never sent anywhere.',
   },
 ]
 

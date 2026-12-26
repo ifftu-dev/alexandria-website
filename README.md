@@ -26,11 +26,15 @@ netlify dev          # also runs the waiting-list and enquiry functions
 | :--- | :--- |
 | `npm run dev` | Dev server |
 | `npm run generate` | Static site into `dist/` (what Netlify deploys) |
+| `npm run generate:verifier` | The verifier site into `verify-site/dist/` |
+| `npm run build:kept-file` | The verifier file you keep, from the verifier site output, into `verify-site/kept/dist/` |
+| `node scripts/rebuild-verifier.mjs <tag>` | Rebuild a verifier release from source and compare it with its signed file list |
 | `npm run build` | Production build |
 | `npm run preview` | Preview the production build |
 | `node --test tests/*.test.mjs` | Unit tests (CI) |
 | `npx nuxi typecheck` | Strict `vue-tsc` typecheck (CI) |
 | `npm run test:e2e` | Playwright tests against `BASE_URL` (default: the live site; safe to repeat) |
+| `npm run test:e2e:kept` | The kept file opened from disk with the network off |
 
 ## Stack
 
@@ -56,8 +60,9 @@ live in `netlify.toml`; redirects and deep-link rewrites live in
 | [docs/waiting-list.md](docs/waiting-list.md) | Operator runbook: signups, enquiries, Plunk, mail auth, unsubscribes |
 | [docs/content-policy.md](docs/content-policy.md) | Claims, sources and projections (`content/evidence.ts`) |
 | [docs/analytics.md](docs/analytics.md) | Plausible goals and how to tag them |
-| [docs/qa.md](docs/qa.md) | Responsive layout audit |
-| [docs/deployment.md](docs/deployment.md) | Netlify build, redirects, form runtime checks |
+| [docs/qa.md](docs/qa.md) | Responsive layout audit; manual checks for `/verify` |
+| [docs/deployment.md](docs/deployment.md) | Netlify build, redirects, the verifier site: publishing, checking and watching it, form runtime checks |
+| [docs/verify-guarantees.md](docs/verify-guarantees.md) | What the verify page guarantees, what it cannot, and how to check without this website |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit messages and pull requests |
 
 ## License

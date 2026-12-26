@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "verifierVersion": "0.0.0-fixture",
+  "files": {
+    "_headers": "56604e452cf893198406dc74f573f992a8fb4665403f08063564edcad7efcf91",
+    "_nuxt/entry.js": "4fbebdfc6129f8fdc2f7f57dbd77a7520a6ffc66732f3db78e4d2d53ec55f073",
+    "_redirects": "e3e526cd8e01702b90c6762f419c5ba8ac2521f0e237aafa2dbb48b4b90b0bbc",
+    "sample-share.json": "9236c13d39a00d04c82e92047118a5271c2fb17b6803ed3facc836c3a66e9c1e",
+    "verifier/trust.json": "64c3e8809223dcac86aa942a0f249edc9f7928e090956c55fb3575c4785800dd",
+    "verify.html": "291e68e0655a8166dbf17a028c4e1473f8221bfedcbda54145ce70c7fba87670"
+  }
+}

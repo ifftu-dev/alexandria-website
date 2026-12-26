@@ -1,0 +1,132 @@
+name: Verifier publish
+
+# The only way the verifier site (verify-site/) is published. It runs when a
+# verify-v* tag is pushed, and on nothing else: it builds the tagged commit
+# with the Node version in .nvmrc, the lockfile and the verifier release pinned
+# in verifier.pin.json; writes build-files.json; signs it keylessly with this
+# workflow's identity (Sigstore, recorded in the public transparency log);
+# builds the verifier file you keep (alexandria-verifier.html, the verify page
+# with the verifier inside it) from the same output and signs it the same way;
+# attaches the list, the file, their bundles and the file's checksum to a
+# GitHub release for the tag; and deploys the output to the verifier's Netlify
+# project. The deploy token is a
+# secret of the verifier-production environment, which only verify-v* tags may
+# use. docs/deployment.md has the setup and how to check a release.
+on:
+  push:
+    tags:
+      - "verify-v*"
+
+permissions: {}
+
+# One publish at a time, and never cancelled halfway through a deploy.
+concurrency:
+  group: verifier-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build, sign and deploy the verifier site
+    if: startsWith(github.ref, 'refs/tags/verify-v')
+    runs-on: ubuntu-latest
+    environment: verifier-production
+    permissions:
+      contents: write # the release
+      id-token: write # keyless signing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A tag can be pushed to any commit; only reviewed history is published.
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      # No dependency cache: the release build starts from the lockfile alone.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: ".nvmrc"
+      - run: npm ci
+
+      # CONTEXT=production makes scripts/fetch-verifier.mjs refuse a local
+      # archive, so the build always uses the pinned release. The repository
+      # variable ALEXANDRIA_VERIFY_ORIGIN, once the verifier's address serves,
+      # makes the page name that address as its canonical link; a rebuild of
+      # the tag passes the same value (rebuild-verifier.mjs --origin).
+      - name: Build the verifier site
+        run: npm run generate:verifier
+        env:
+          NETLIFY: "true"
+          CONTEXT: production
+          ALEXANDRIA_VERIFY_ORIGIN: ${{ vars.ALEXANDRIA_VERIFY_ORIGIN }}
+      - name: Verifier site files, headers, redirects and file list
+        run: npm run test:build:verifier
+      - run: npx playwright install --with-deps chromium
+      - name: Verifier site in a browser, under its served headers
+        run: npm run test:e2e:verifier
+
+      # The file people download and open from disk, built from the output
+      # above, so it holds the verifier files build-files.json lists.
+      - name: Build the verifier file you keep
+        run: npm run build:kept-file
+      - name: The kept file from disk with the network off, over the vectors
+        run: npm run test:e2e:kept
+      - name: Its checksum matches
+        working-directory: verify-site/kept/dist
+        run: sha256sum -c alexandria-verifier.html.sha256
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the file list
+        working-directory: verify-site/dist
+        run: cosign sign-blob --yes --new-bundle-format --bundle build-files.json.sigstore.json build-files.json
+      - name: Check the signature names this workflow and tag
+        working-directory: verify-site/dist
+        env:
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/verifier-publish.yml@${{ github.ref }}
+        run: >-
+          cosign verify-blob
+          --bundle build-files.json.sigstore.json
+          --certificate-identity "$IDENTITY"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          build-files.json
+
+      - name: Sign the kept file
+        working-directory: verify-site/kept/dist
+        run: cosign sign-blob --yes --new-bundle-format --bundle alexandria-verifier.html.sigstore.json alexandria-verifier.html
+      - name: Check its signature names this workflow and tag
+        working-directory: verify-site/kept/dist
+        env:
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/verifier-publish.yml@${{ github.ref }}
+        run: >-
+          cosign verify-blob
+          --bundle alexandria-verifier.html.sigstore.json
+          --certificate-identity "$IDENTITY"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          alexandria-verifier.html
+
+      - name: Attach the list, the kept file and their bundles to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: >-
+          gh release create "$TAG" --verify-tag
+          --title "Verifier site $TAG"
+          --notes "The verifier site built from $GITHUB_SHA. build-files.json lists every file it serves with its SHA-256; build-files.json.sigstore.json is its Sigstore bundle. docs/deployment.md says how to check the signature and rebuild. alexandria-verifier.html is the verifier file you keep: the verify page with the verifier inside it, to open from your own computer. Check it with alexandria-verifier.html.sha256 and its Sigstore bundle alexandria-verifier.html.sigstore.json, as docs/verify-guarantees.md describes."
+          verify-site/dist/build-files.json
+          verify-site/dist/build-files.json.sigstore.json
+          verify-site/kept/dist/alexandria-verifier.html
+          verify-site/kept/dist/alexandria-verifier.html.sha256
+          verify-site/kept/dist/alexandria-verifier.html.sigstore.json
+
+      # From verify-site/, so the CLI reads verify-site/netlify.toml (no
+      # functions) and not the marketing site's. --no-build: the output above
+      # is what is deployed, list and bundle included.
+      - name: Deploy to the verifier host
+        working-directory: verify-site
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_VERIFIER_SITE_ID }}
+          TAG: ${{ github.ref_name }}
+        run: npx --yes netlify-cli@27.20.0 deploy --no-build --prod --dir dist --site "$NETLIFY_SITE_ID" --message "$TAG ($GITHUB_SHA)"
